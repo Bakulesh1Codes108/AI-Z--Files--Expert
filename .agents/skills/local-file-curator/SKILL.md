@@ -2,24 +2,37 @@
 name: local-file-curator
 description: >-
   Inspect, summarize, and safely organize local directories using deterministic
-  filesystem memory (.aifm/MEMORY.md) before proposing any file moves or cleanups.
-  Use when asked to analyze a folder, find duplicates, or curate local files.
+  filesystem memory (.aifm/MEMORY.md, .aifm/graph.json) and a local 2-layer filter
+  before proposing file moves, goal blueprints, or approved lookups. Use when asked
+  to analyze a folder, sort photos/videos, create a documentary/course from files,
+  or curate local directories.
 ---
 
-# Local File Curator
+# Local File Curator (`aifm`)
 
-Follow the **Workflow-First, Filesystem-Memory** principle: use deterministic code for counting, sizing, and hashing; reserve agent reasoning for naming, categorization, and safe dry-run proposals.
+Follow **Workflows for predictable work + Filesystem Memory + User-First Control (`User > AI`)**:
 
-## Workflow
-
-1. **Check Existing Filesystem Memory First:**
-   - Look for `.aifm/MEMORY.md` in the target directory. If fresh, read it with standard file tools (`read_file`, `rg`) instead of scanning manually.
-2. **Refresh Deterministically When Needed:**
-   - Run the zero-dependency local scanner (read-only on user files):
+1. **Read Filesystem Memory & Graph First:**
+   - Check `<target>/.aifm/MEMORY.md` and `<target>/.aifm/graph.json`.
+   - If missing or stale, run the offline-first local scan (read-only on user files):
      ```bash
-     python3 scripts/fs_memory.py "<target-dir>"
+     python3 -m aifm scan "<target>"
      ```
-   - Inspect `<target-dir>/.aifm/MEMORY.md` (summary, extensions, largest files, SHA-256 duplicates) and `<target-dir>/.aifm/inventory.json` (full paths/timestamps).
-3. **Propose Safe, Reversible Changes Only:**
-   - Never delete, overwrite, or bulk-move files without explicit user confirmation.
-   - Present a **dry-run plan** table (`Action | Source | Destination / Reason`) and prefer Trash / reversible moves over permanent deletion.
+2. **Respect Hard NSFW Isolation & Encrypted Files:**
+   - **NEVER** read `<target>/.aifm/vault-nsfw/`, request web lookups for `nsfw=true` items, or expose vaulted paths.
+   - For password-protected files (`encrypted: true`), share the safe outer metadata and `encryption_notice` explaining why contents are locked, and invite the user to add notes via `python3 -m aifm note <target> add <id> --desc "..."`.
+3. **Layer 2 AI Guidance & Per-File Web Lookup (Non-NSFW Only):**
+   - Only inspect items flagged `needs_ai_review` or `needs_lookup` with `nsfw == false`.
+   - Never search the web for any file unless its status in `.aifm/lookup_queue.json` is explicitly `approved` (`python3 -m aifm lookup <target> approve <id>`), then record the summary via `python3 -m aifm lookup <target> record <id> --summary "..."`.
+4. **Production Blueprints (Documentary / Course / Report):**
+   - When asked to organize files into a documentary, course, or report, run:
+     ```bash
+     python3 -m aifm goal "<target>" documentary
+     ```
+   - Use `.aifm/BLUEPRINT.md` and `.aifm/blueprint.json` to guide image prep (`sips`/`ffmpeg`) and joint video assembly, **always requiring explicit user confirmation before executing edits or renders**.
+5. **User-First Mutations & Interactive Canvas:**
+   - Launch the editable 6-stage visual workflow canvas locally with:
+     ```bash
+     python3 -m aifm ui "<target>"
+     ```
+   - Never apply moves without explicit approval (`python3 -m aifm apply <target> --approve <ids>`), and remember `python3 -m aifm undo <target>` reverses the last batch.

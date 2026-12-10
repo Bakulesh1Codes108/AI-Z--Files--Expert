@@ -1,0 +1,279 @@
+"""Unified CLI for AI-Z Files Expert (aifm)."""
+
+import argparse
+import json
+import sys
+import webbrowser
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from aifm.blueprint import generate_blueprint
+from aifm.graph import build_graph, write_graph_and_memory
+from aifm.metadata import enrich_files
+from aifm.nsfw_guard import apply_nsfw_guard
+from aifm.permissions import (
+    apply_plan,
+    build_plan,
+    load_policy,
+    manage_lookup,
+    manage_user_note,
+    undo_last_apply,
+    vault_restore,
+)
+from aifm.scanner import scan_directory
+from aifm.ui_server import create_ui_server
+
+
+def _load_notes(aifm_dir: Path) -> Dict[str, Any]:
+    nf = aifm_dir / "user_notes.json"
+    if nf.is_file():
+        try:
+            data = json.loads(nf.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            pass
+    return {}
+
+
+def _run_full_scan(target: Path, use_vlm: bool = True, dedupe: bool = False) -> Dict[str, Any]:
+    root = target.resolve()
+    aifm_dir = root / ".aifm"
+    policy = load_policy(aifm_dir)
+    scan = scan_directory(root)
+    enriched = enrich_files(
+        scan["files"],
+        root,
+        policy=policy,
+        user_notes=_load_notes(aifm_dir),
+        use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
+    )
+    public, vaulted = apply_nsfw_guard(enriched, aifm_dir, policy=policy)
+    graph = build_graph(public, scan.get("duplicates") or [], scan.get("hard_links") or [], root)
+    write_graph_and_memory(scan, public, len(vaulted), root)
+    plan = build_plan(public, vaulted, scan.get("duplicates") or [], policy, aifm_dir, dedupe=dedupe)
+    (aifm_dir / "public_inventory.json").write_text(
+        json.dumps({"files": public}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "scan": scan,
+        "public": public,
+        "vaulted_count": len(vaulted),
+        "graph": graph,
+        "plan": plan,
+    }
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    res = _run_full_scan(Path(args.target), use_vlm=not args.no_vlm, dedupe=args.dedupe)
+    print(
+        "Scan complete — Public files: %d | Vaulted (locked): %d | Pending actions: %d"
+        % (len(res["public"]), res["vaulted_count"], len(res["plan"]["actions"]))
+    )
+    return 0
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    pub_file = aifm_dir / "public_inventory.json"
+    vault_file = aifm_dir / "vault-nsfw" / "vault.json"
+    plan_file = aifm_dir / "plan.json"
+
+    pub_files = json.loads(pub_file.read_text(encoding="utf-8")).get("files", []) if pub_file.is_file() else []
+    vault_items = json.loads(vault_file.read_text(encoding="utf-8")).get("items", []) if vault_file.is_file() else []
+    actions = json.loads(plan_file.read_text(encoding="utf-8")).get("actions", []) if plan_file.is_file() else []
+
+    print("Root: %s" % root)
+    print("Public files: %d" % len(pub_files))
+    print("Vaulted (locked): %d" % len(vault_items))
+    print("Pending plan actions: %d" % sum(1 for a in actions if a.get("status") == "pending"))
+    if args.show_vault and vault_items:
+        print("Vault items (local only):")
+        for v in vault_items:
+            print("  - %s (%s)" % (v["id"], v["path"]))
+    return 0
+
+
+def _cmd_plan(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    if args.dedupe or not (aifm_dir / "plan.json").is_file():
+        _run_full_scan(root, use_vlm=False, dedupe=args.dedupe)
+    plan = json.loads((aifm_dir / "plan.json").read_text(encoding="utf-8"))
+    for act in plan.get("actions") or []:
+        if act.get("nsfw"):
+            print("[%s] %s: <NSFW-LOCKED> -> %s (%s)" % (act["status"], act["id"], act["dest"], act["reason"]))
+        else:
+            print("[%s] %s: %s -> %s (%s)" % (act["status"], act["id"], act["source"], act["dest"], act["reason"]))
+    return 0
+
+
+def _cmd_apply(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    approve_ids = [x.strip() for x in (args.approve or "").split(",") if x.strip()]
+    moved = apply_plan(root, aifm_dir, approve_ids=approve_ids, approve_all=args.approve_all)
+    print("Applied %d approved actions." % len(moved))
+    return 0
+
+
+def _cmd_undo(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    restored = undo_last_apply(root, root / ".aifm")
+    print("Restored %d files from last apply batch." % len(restored))
+    return 0
+
+
+def _cmd_vault(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    if args.vault_action == "list":
+        vf = aifm_dir / "vault-nsfw" / "vault.json"
+        items = json.loads(vf.read_text(encoding="utf-8")).get("items", []) if vf.is_file() else []
+        for v in items:
+            print("%s\t%s\t%s" % (v["id"], v.get("in_vault", False), v["path"]))
+        return 0
+    if args.vault_action == "restore":
+        if not args.file_id:
+            print("file_id required for vault restore", file=sys.stderr)
+            return 2
+        dest = vault_restore(root, aifm_dir, args.file_id)
+        print("Restored %s and allowlisted in policy.json" % dest)
+        return 0
+    return 2
+
+
+def _cmd_lookup(args: argparse.Namespace) -> int:
+    aifm_dir = Path(args.target).resolve() / ".aifm"
+    rows = manage_lookup(aifm_dir, args.lookup_action, file_id=args.file_id, summary=args.summary or "")
+    if args.lookup_action == "list":
+        for r in rows:
+            print("%s\t[%s]\t%s\t%s" % (r["id"], r["status"], r["path"], r.get("summary", "")))
+    else:
+        print("Lookup updated (%d non-NSFW items)." % len(rows))
+    return 0
+
+
+def _cmd_note(args: argparse.Namespace) -> int:
+    aifm_dir = Path(args.target).resolve() / ".aifm"
+    tags = [t.strip() for t in (args.tags or "").split(",") if t.strip()] if args.tags is not None else None
+    manage_user_note(
+        aifm_dir,
+        args.note_action,
+        args.file_id,
+        description=args.desc,
+        topic=args.topic,
+        tags=tags,
+        confirmed=args.confirm,
+    )
+    print("Updated user note for %s" % args.file_id)
+    return 0
+
+
+def _cmd_goal(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    pub_file = aifm_dir / "public_inventory.json"
+    graph_file = aifm_dir / "graph.json"
+    if not pub_file.is_file():
+        res = _run_full_scan(root, use_vlm=False)
+        public = res["public"]
+        graph = res["graph"]
+    else:
+        public = json.loads(pub_file.read_text(encoding="utf-8")).get("files", [])
+        graph = json.loads(graph_file.read_text(encoding="utf-8")) if graph_file.is_file() else {}
+    bp_json, bp_md = generate_blueprint(args.goal_name, public, graph, aifm_dir)
+    print("Generated blueprint: %s and %s" % (bp_md, bp_json))
+    return 0
+
+
+def _cmd_ui(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    server, token = create_ui_server(root, port=args.port)
+    host, port = server.server_address
+    url = "http://%s:%d/?key=%s" % (host, port, token)
+    print("AI-Z Files Expert UI listening at %s" % url)
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.shutdown()
+        server.server_close()
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="aifm", description="AI-Z Files Expert CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_scan = sub.add_parser("scan", help="Scan folder and build memory, graph, and dry-run plan")
+    p_scan.add_argument("target", nargs="?", default=".")
+    p_scan.add_argument("--no-vlm", action="store_true")
+    p_scan.add_argument("--dedupe", action="store_true")
+    p_scan.set_defaults(func=_cmd_scan)
+
+    p_stat = sub.add_parser("status", help="Show local summary")
+    p_stat.add_argument("target", nargs="?", default=".")
+    p_stat.add_argument("--show-vault", action="store_true")
+    p_stat.set_defaults(func=_cmd_status)
+
+    p_plan = sub.add_parser("plan", help="Show dry-run organization plan")
+    p_plan.add_argument("target", nargs="?", default=".")
+    p_plan.add_argument("--dedupe", action="store_true")
+    p_plan.set_defaults(func=_cmd_plan)
+
+    p_apply = sub.add_parser("apply", help="Apply user-approved plan actions")
+    p_apply.add_argument("target", nargs="?", default=".")
+    p_apply.add_argument("--approve", default="", help="Comma-separated action IDs")
+    p_apply.add_argument("--approve-all", action="store_true")
+    p_apply.set_defaults(func=_cmd_apply)
+
+    p_undo = sub.add_parser("undo", help="Undo last apply batch")
+    p_undo.add_argument("target", nargs="?", default=".")
+    p_undo.set_defaults(func=_cmd_undo)
+
+    p_vault = sub.add_parser("vault", help="Manage isolated NSFW vault")
+    p_vault.add_argument("target", nargs="?", default=".")
+    p_vault.add_argument("vault_action", choices=["list", "restore"])
+    p_vault.add_argument("file_id", nargs="?")
+    p_vault.set_defaults(func=_cmd_vault)
+
+    p_lookup = sub.add_parser("lookup", help="Manage non-NSFW lookup approval queue")
+    p_lookup.add_argument("target", nargs="?", default=".")
+    p_lookup.add_argument("lookup_action", choices=["list", "approve", "deny", "record"])
+    p_lookup.add_argument("file_id", nargs="?")
+    p_lookup.add_argument("--summary", default="")
+    p_lookup.set_defaults(func=_cmd_lookup)
+
+    p_note = sub.add_parser("note", help="Add, edit, or delete user file descriptions")
+    p_note.add_argument("target", nargs="?", default=".")
+    p_note.add_argument("note_action", choices=["add", "edit", "delete"])
+    p_note.add_argument("file_id")
+    p_note.add_argument("--desc", default=None)
+    p_note.add_argument("--topic", default=None)
+    p_note.add_argument("--tags", default=None)
+    p_note.add_argument("--confirm", action="store_true")
+    p_note.set_defaults(func=_cmd_note)
+
+    p_goal = sub.add_parser("goal", help="Generate documentary/course/report production blueprint")
+    p_goal.add_argument("target", nargs="?", default=".")
+    p_goal.add_argument("goal_name", nargs="?", default="documentary")
+    p_goal.set_defaults(func=_cmd_goal)
+
+    p_ui = sub.add_parser("ui", help="Launch local 127.0.0.1 editable node-flow canvas UI")
+    p_ui.add_argument("target", nargs="?", default=".")
+    p_ui.add_argument("--port", type=int, default=0)
+    p_ui.add_argument("--no-open", action="store_true")
+    p_ui.set_defaults(func=_cmd_ui)
+
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
