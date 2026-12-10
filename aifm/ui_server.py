@@ -18,6 +18,13 @@ from aifm.feedback import load_learned_rules, record_correction
 from aifm.graph import build_graph, write_graph_and_memory
 from aifm.metadata import enrich_files
 from aifm.nsfw_guard import apply_nsfw_guard, sanitize_for_ui
+from aifm.organizer import (
+    build_autocomplete_hints,
+    execute_organizer_operations,
+    generate_file_suggestions,
+    interpret_organizer_command,
+    safe_rel_path,
+)
 from aifm.permissions import (
     _unique_dest,
     apply_plan,
@@ -236,6 +243,7 @@ class CanvasController:
 
         lookup_items = manage_lookup(self.aifm_dir, "list")
         raw_payload = {
+            "workspace_root": str(self.root),
             "pipeline_state": self.pipeline_state,
             "current_stage": self.current_stage,
             "policy": policy,
@@ -246,8 +254,30 @@ class CanvasController:
             "ai_last_run": self.ai_last_run,
             "learned_rules": load_learned_rules(self.aifm_dir),
             "context_stats": getattr(self, "context_stats", {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}),
+            "suggestions": generate_file_suggestions(self.public_files, self.root),
+            "autocomplete_hints": build_autocomplete_hints(self.public_files),
         }
         return sanitize_for_ui(raw_payload)
+
+    def switch_workspace(self, folder_path: str) -> Dict[str, Any]:
+        target = Path(str(folder_path or "").strip()).expanduser().resolve()
+        if not target.is_dir():
+            raise ValueError("Folder does not exist: %s" % target)
+        home = Path.home().resolve()
+        blocked = {Path("/").resolve(), home / ".ssh", home / ".aws", home / ".gnupg"}
+        if target in blocked or target.name == ".aifm":
+            raise PermissionError("Refusing protected system or credential directory: %s" % target)
+        with self.op_lock:
+            with self.state_lock:
+                self.root = target
+                self.aifm_dir = target / ".aifm"
+                self.public_files = []
+                self.vault_count = 0
+                self.last_graph = {}
+                self.last_scan = {}
+                self.context_stats = {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}
+                self._hydrate_from_disk()
+        return self.run_scan(use_vlm=False)
 
 
 def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServer, str]:
@@ -368,16 +398,36 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                         raise ValueError("Expected non-empty files list")
                     inbox = controller.root / "Inbox_Drop"
                     inbox.mkdir(parents=True, exist_ok=True)
-                    for entry in dropped[:50]:
-                        raw_name = Path(str(entry.get("name") or "")).name
-                        if not raw_name or raw_name in (".", "..") or "/" in raw_name or "\\" in raw_name:
-                            raise ValueError("Unsafe dropped filename")
+                    resolved_inbox = inbox.resolve()
+                    for entry in dropped[:200]:
+                        rel_candidate = str(entry.get("rel_path") or entry.get("name") or "")
+                        clean_rel = safe_rel_path(rel_candidate)
                         raw_bytes = base64.b64decode(str(entry.get("content_b64") or ""), validate=True)
                         if len(raw_bytes) > 20 * 1024 * 1024:
                             raise ValueError("Dropped file exceeds 20 MB limit")
-                        dest_abs = _unique_dest(inbox / raw_name)
+                        dest_abs = _unique_dest((resolved_inbox / clean_rel).resolve())
+                        if resolved_inbox not in dest_abs.parents:
+                            raise ValueError("Unsafe dropped path outside Inbox_Drop")
+                        dest_abs.parent.mkdir(parents=True, exist_ok=True)
                         dest_abs.write_bytes(raw_bytes)
                     self._send_json(200, controller.run_scan(use_vlm=bool(body.get("use_vlm", True))))
+                elif path == "/api/workspace":
+                    self._send_json(200, controller.switch_workspace(str(body.get("path") or "")))
+                elif path == "/api/chat":
+                    msg = str(body.get("message") or "")
+                    res = interpret_organizer_command(msg, controller.public_files, controller.root)
+                    self._send_json(200, res)
+                elif path == "/api/organize":
+                    ops = body.get("operations") or []
+                    res = execute_organizer_operations(
+                        controller.root,
+                        controller.aifm_dir,
+                        ops,
+                        approved=bool(body.get("approved", False)),
+                    )
+                    state = controller.run_scan(use_vlm=False)
+                    state["organize_result"] = res
+                    self._send_json(200, state)
                 elif path == "/api/learn":
                     fid = str(body.get("file_id") or "")
                     right_label = str(body.get("right_label") or "").strip()

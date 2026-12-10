@@ -227,6 +227,52 @@ class TestUiServer(unittest.TestCase):
                     st_learn = json.loads(resp.read().decode("utf-8"))
                 self.assertGreaterEqual(len(st_learn["learned_rules"]), 1)
                 self.assertTrue((root / ".aifm" / "AI_CONTEXT.md").is_file())
+
+                # Upload a whole folder structure via rel_path on /api/drop
+                with _req(
+                    base + "/api/drop?key=" + token,
+                    method="POST",
+                    body={"use_vlm": False, "files": [{"name": "shrimp_macro.png", "rel_path": "TripFolder/shrimp_macro.png", "content_b64": b64}]},
+                ) as resp:
+                    st_folder = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue((root / "Inbox_Drop" / "TripFolder" / "shrimp_macro.png").is_file())
+                self.assertGreaterEqual(len(st_folder["suggestions"]), 1)
+
+                # Chat translates gibberish without modifying disk, then /api/organize enforces permission
+                with _req(
+                    base + "/api/chat?key=" + token,
+                    method="POST",
+                    body={"message": "kepp al shrmp pics in fldr AquariumBundle & creat sumry.md"},
+                ) as resp:
+                    chat_res = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(chat_res["requires_permission"])
+                self.assertGreaterEqual(len(chat_res["proposed_operations"]), 1)
+
+                with self.assertRaises(urllib.error.HTTPError) as perm_err:
+                    _req(
+                        base + "/api/organize?key=" + token,
+                        method="POST",
+                        body={"operations": chat_res["proposed_operations"], "approved": False},
+                    )
+                self.assertEqual(perm_err.exception.code, 403)
+
+                with _req(
+                    base + "/api/organize?key=" + token,
+                    method="POST",
+                    body={"operations": chat_res["proposed_operations"], "approved": True},
+                ) as resp:
+                    st_org = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue((root / "AquariumBundle" / "sumry.md").is_file())
+                self.assertGreaterEqual(len(st_org["organize_result"]["created_dirs"]), 1)
+
+                # Switch workspace to a new local folder safely via /api/workspace
+                with tempfile.TemporaryDirectory() as other_tmp:
+                    other = Path(other_tmp)
+                    (other / "hello.txt").write_text("hi\n", encoding="utf-8")
+                    with _req(base + "/api/workspace?key=" + token, method="POST", body={"path": str(other)}) as resp:
+                        st_ws = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(len(st_ws["files"]), 1)
+                    self.assertEqual(st_ws["files"][0]["path"], "hello.txt")
             finally:
                 server.shutdown()
                 server.server_close()

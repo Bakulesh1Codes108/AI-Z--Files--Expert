@@ -103,8 +103,12 @@ python3 -m aifm context "/path/to/dump" --budget 900
 # Preview proposed organization (or add --dedupe to flag exact duplicates for Trash)
 python3 -m aifm plan "/path/to/dump"
 
-# Launch the local editable node-flow workflow canvas (8 themes + drag-drop inbox)
+# Launch the local editable node-flow workflow canvas (14 themes, folder picker, organizer chat)
 python3 -m aifm ui "/path/to/dump"
+
+# Translate a messy/shorthand file organization command into a permission-gated preview
+python3 -m aifm chat "/path/to/dump" "kepp al shrmp pics in fldr Aquarium & creat notes.md"
+# Add --confirm after reviewing the preview to execute cleanly (reversible via undo)
 
 # Generate a documentary / course / report blueprint
 python3 -m aifm goal "/path/to/dump" documentary

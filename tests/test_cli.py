@@ -103,6 +103,17 @@ class TestCliEndToEnd(unittest.TestCase):
             shot2 = next(f for f in inv2["files"] if f["path"] == "coral_shot_02.jpg")
             self.assertEqual(shot2["topic"], "Marine-Reef")
 
+            # Chat translates noisy command, dry-runs cleanly, then executes on --confirm
+            code, chat_dry = _run_cli("chat", str(root), "kepp coral in fldr Reef_Pack and creat reef_notes.md")
+            self.assertEqual(code, 0)
+            self.assertIn("Dry-run only", chat_dry)
+            self.assertFalse((root / "Reef_Pack").exists())
+
+            code, chat_run = _run_cli("chat", str(root), "kepp coral in fldr Reef_Pack and creat reef_notes.md", "--confirm")
+            self.assertEqual(code, 0)
+            self.assertTrue((root / "Reef_Pack" / "reef_notes.md").is_file())
+            self.assertTrue((root / "Reef_Pack" / "coral_shot_01.jpg").is_file())
+
         # --version exits cleanly with SystemExit(0) printing version string
         buf = io.StringIO()
         with redirect_stdout(buf):

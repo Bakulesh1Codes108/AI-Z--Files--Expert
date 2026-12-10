@@ -37,9 +37,10 @@ Follow **Workflows for predictable work + Filesystem Memory + User-First Control
      python3 -m aifm goal "<target>" documentary
      ```
    - Use `.aifm/BLUEPRINT.md` and `.aifm/blueprint.json` to guide image prep (`sips`/`ffmpeg`) and joint video assembly, **always requiring explicit user confirmation before executing edits or renders**.
-6. **User-First Mutations & Interactive Canvas:**
-   - Launch the editable visual workflow canvas (with drag-drop `Inbox_Drop/`, 8 switchable themes, and `Teach Topic`) locally with:
+6. **User-First Mutations, Folder Intake & Organizer Chat:**
+   - Launch the editable visual workflow canvas (with **Pick Files**, **Pick Folder** containing all media, **Open Folder Path**, **Chat & Organise**, and 14 switchable themes) locally with:
      ```bash
      python3 -m aifm ui "<target>"
      ```
+   - Translate messy/gibberish organization requests into permission-gated previews via `python3 -m aifm chat "<target>" "..."` (always confirm before `--confirm`).
    - Never apply moves without explicit approval (`python3 -m aifm apply <target> --approve <ids>`), and remember `python3 -m aifm undo <target>` reverses the last batch.

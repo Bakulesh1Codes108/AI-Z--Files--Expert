@@ -481,6 +481,16 @@
   }
   .tile-chip { width: 14px; height: 14px; border-radius: 50%; }
   .color-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hint-strip { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+  .hint-chip {
+    font-size: 10.5px; padding: 3px 8px; border-radius: 999px;
+    background: var(--bg); color: var(--accent); border: 1px solid var(--border); cursor: pointer;
+  }
+  .chat-preview {
+    background: var(--bg); border: 1px solid var(--accent); border-radius: 10px;
+    padding: 8px 10px; margin: 8px 0; font-size: 11.5px;
+  }
+  .ws-chip { font-size: 11px; color: var(--accent); font-family: ui-monospace, monospace; }
 </style>
 </head>
 <body>
@@ -504,10 +514,13 @@
 <main>
   <section class="canvas-col">
     <div id="drop-zone" class="drop-bar">
-      <span><strong>Drop files anywhere here</strong> to intake safely into <code>Inbox_Drop/</code> and auto-scan (offline first).</span>
-      <span>
+      <span><strong>Drop files or folder here</strong> (<span id="ws-label" class="ws-chip">.</span>)</span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">
         <input id="file-picker" type="file" multiple style="display:none" onchange="handleFiles(this.files)">
+        <input id="folder-picker" type="file" webkitdirectory directory multiple style="display:none" onchange="handleFiles(this.files)">
+        <button onclick="switchWorkspacePrompt()">Open Folder Path</button>
         <button onclick="document.getElementById('file-picker').click()">Pick Files</button>
+        <button class="primary" onclick="document.getElementById('folder-picker').click()">Pick Folder</button>
       </span>
     </div>
     <div class="canvas-wrap">
@@ -524,8 +537,9 @@
   <aside>
     <div class="tabs">
       <button id="tab-inspector" class="active" onclick="switchTab('inspector')">Node</button>
-      <button id="tab-files" onclick="switchTab('files')">Files &amp; Learn</button>
-      <button id="tab-plan" onclick="switchTab('plan')">Plan &amp; Goals</button>
+      <button id="tab-chat" onclick="switchTab('chat')">Chat &amp; Organise</button>
+      <button id="tab-files" onclick="switchTab('files')">Files</button>
+      <button id="tab-plan" onclick="switchTab('plan')">Plan</button>
       <button id="tab-themes" onclick="switchTab('themes')">Themes</button>
     </div>
     <div id="pane-content" class="pane"></div>
@@ -566,11 +580,13 @@ const EDGES = [
   ['ai_guide', 'shift']
 ];
 
-let appState = { policy: {}, files: [], plan: [], lookup_queue: [], learned_rules: [], context_stats: {}, vault_locked_count: 0, pipeline_state: 'idle', current_stage: 'intake' };
+let appState = { workspace_root: '.', policy: {}, files: [], plan: [], lookup_queue: [], learned_rules: [], suggestions: [], autocomplete_hints: [], context_stats: {}, vault_locked_count: 0, pipeline_state: 'idle', current_stage: 'intake' };
 let selectedNode = 'local_filter';
 const urlTab = new URLSearchParams(window.location.search).get('tab');
-let currentTab = ['inspector', 'files', 'plan', 'themes'].includes(urlTab) ? urlTab : 'inspector';
+let currentTab = ['inspector', 'chat', 'files', 'plan', 'themes'].includes(urlTab) ? urlTab : 'inspector';
 let selectedPlanIds = new Set();
+let chatPreview = null;
+let chatDraft = '';
 
 function qsKey() {
   const p = new URLSearchParams(window.location.search);
@@ -632,7 +648,7 @@ async function fetchState() {
   appState = await r.json();
   const urlTheme = new URLSearchParams(window.location.search).get('theme');
   applyThemeAttr(urlTheme || (appState.policy && appState.policy.ui_theme) || 'scifi');
-  ['inspector', 'files', 'plan', 'themes'].forEach(k => {
+  ['inspector', 'chat', 'files', 'plan', 'themes'].forEach(k => {
     document.getElementById('tab-' + k).classList.toggle('active', k === currentTab);
   });
   if (selectedPlanIds.size === 0) {
@@ -661,7 +677,7 @@ async function apiAction(path, payload) {
 
 function switchTab(t) {
   currentTab = t;
-  ['inspector', 'files', 'plan', 'themes'].forEach(k => {
+  ['inspector', 'chat', 'files', 'plan', 'themes'].forEach(k => {
     document.getElementById('tab-' + k).classList.toggle('active', k === t);
   });
   renderPane();
@@ -673,6 +689,8 @@ function renderAll() {
   sp.className = 'pill' + (appState.pipeline_state === 'running' ? ' run' : '');
   setLoading(appState.pipeline_state === 'running');
   document.getElementById('vault-pill').textContent = (appState.vault_locked_count || 0) + ' vaulted (NSFW locked)';
+  const wsEl = document.getElementById('ws-label');
+  if (wsEl && appState.workspace_root) wsEl.textContent = appState.workspace_root;
   const cs = appState.context_stats || {};
   document.getElementById('token-pill').textContent = cs.compact_tokens
     ? ('AI Context: ' + cs.compact_tokens + ' tok (' + cs.savings_pct + '% saved)')
@@ -776,6 +794,48 @@ function renderPane() {
       '<button class="primary" onclick="saveNodeConfig()">Save Node Config</button>' +
       '<button onclick="apiAction(\'/api/run-ai\', {})">Run Stage 4 AI</button>' +
       '</div>';
+  } else if (currentTab === 'chat') {
+    const hints = appState.autocomplete_hints || [];
+    const fileOpts = (appState.files || []).slice(0, 30).map(f => '<option value="' + esc(f.path) + '">' + esc(f.path) + ' (' + esc(f.topic) + ')</option>').join('');
+    let html = '<div class="item-card"><div class="item-title">Organizer Chat (Gibberish &amp; Shorthand Friendly)</div>' +
+      '<div class="item-meta">Type naturally or even misspelled — auto-formats into clean English grounded in your existing files &amp; always asks permission first.</div>' +
+      '<input type="text" id="chat-input" value="' + esc(chatDraft) + '" placeholder="e.g. kepp al shrmp pics in fldr Aquarium &amp; creat notes.md" oninput="chatDraft=this.value" onkeydown="if(event.key===\'Enter\')sendChat()">' +
+      '<div class="hint-strip">' + hints.map(h => '<span class="hint-chip" onclick="useHint(\'' + esc(h) + '\')">' + esc(h) + '</span>').join('') + '</div>' +
+      '<div class="row-actions"><button class="primary" onclick="sendChat()">Translate &amp; Preview</button></div></div>';
+
+    if (chatPreview) {
+      const fixes = (chatPreview.corrected_terms || []).map(c => esc(c.from) + '→' + esc(c.to)).join(', ');
+      const opRows = (chatPreview.proposed_operations || []).map(o =>
+        '<li><code>[' + esc(o.op) + ']</code> ' + (o.source ? esc(o.source) + ' → ' : '') + '<strong>' + esc(o.dest) + '</strong></li>'
+      ).join('');
+      html += '<div class="chat-preview">' +
+        '<div><strong>' + esc(chatPreview.formatted_command) + '</strong></div>' +
+        (fixes ? '<div class="item-meta">Fixed terms: ' + fixes + '</div>' : '') +
+        '<ul style="margin:6px 0 6px 16px">' + opRows + '</ul>' +
+        '<div class="row-actions">' +
+        '<button class="primary" onclick="approveChatOps()">Ask Permission &amp; Execute</button>' +
+        '<button onclick="chatPreview=null;renderPane()">Discard</button>' +
+        '</div></div>';
+    }
+
+    html += '<div class="item-card"><div class="item-title">+ Create Folder / New File &amp; Keep Files Inside</div>' +
+      '<label>Folder Name (new or existing)</label><input type="text" id="org-folder" placeholder="Aquarium_Media">' +
+      '<label>Create New File Inside (optional)</label><input type="text" id="org-newfile" placeholder="notes.md">' +
+      '<label>New File Content</label><textarea id="org-content" placeholder="# Notes"></textarea>' +
+      '<label>Select Existing File to Keep / Move Inside</label>' +
+      '<select id="org-src"><option value="">(None — folder/file only)</option>' + fileOpts + '</select>' +
+      '<div class="row-actions"><button onclick="previewManualOrganize()">Preview &amp; Ask Permission</button></div></div>';
+
+    const sugs = appState.suggestions || [];
+    if (sugs.length) {
+      html += '<div class="item-meta" style="margin:6px 0">Auto-Suggestions From Existing Files:</div>';
+      sugs.forEach(s => {
+        html += '<div class="item-card"><div class="item-title">' + esc(s.title) + '</div>' +
+          '<div class="item-meta">' + esc(s.reason) + '</div>' +
+          '<div class="row-actions"><button class="primary" onclick="previewSuggestion(\'' + esc(s.id) + '\')">Preview &amp; Approve</button></div></div>';
+      });
+    }
+    pane.innerHTML = html;
   } else if (currentTab === 'files') {
     let html = '<div class="item-meta">NSFW items stripped at API boundary. Learned rules: ' + (appState.learned_rules || []).length + '</div>';
     (appState.files || []).forEach(f => {
@@ -877,6 +937,83 @@ async function saveCustomTheme() {
   await apiAction('/api/node-config', { ui_theme: 'custom', custom_theme: custom });
 }
 
+async function switchWorkspacePrompt() {
+  const cur = appState.workspace_root || '.';
+  const nextPath = prompt('Enter full path to any local folder containing your files/media:', cur);
+  if (!nextPath || !nextPath.trim()) return;
+  await apiAction('/api/workspace', { path: nextPath.trim() });
+}
+
+function useHint(text) {
+  chatDraft = text;
+  const el = document.getElementById('chat-input');
+  if (el) el.value = text;
+  sendChat();
+}
+
+async function sendChat() {
+  const el = document.getElementById('chat-input');
+  const msg = el ? el.value : chatDraft;
+  chatDraft = msg;
+  if (!msg || !msg.trim()) return;
+  setLoading(true);
+  try {
+    const r = await fetch('/api/chat' + qsKey(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg })
+    });
+    chatPreview = await r.json();
+    renderPane();
+  } finally {
+    setLoading(false);
+  }
+}
+
+function previewSuggestion(sugId) {
+  const sug = (appState.suggestions || []).find(s => s.id === sugId);
+  if (!sug) return;
+  chatPreview = {
+    formatted_command: 'Suggestion: ' + sug.title + '. Permission required before applying.',
+    corrected_terms: [],
+    proposed_operations: sug.operations || []
+  };
+  renderPane();
+}
+
+function previewManualOrganize() {
+  const folder = (document.getElementById('org-folder').value || '').trim();
+  const newFile = (document.getElementById('org-newfile').value || '').trim();
+  const content = document.getElementById('org-content').value || '';
+  const srcFile = document.getElementById('org-src').value || '';
+  const ops = [];
+  if (folder) ops.push({ op: 'mkdir', dest: folder });
+  if (srcFile && folder) {
+    const baseName = srcFile.split('/').pop();
+    ops.push({ op: 'move', source: srcFile, dest: folder + '/' + baseName });
+  }
+  if (newFile) {
+    const destPath = folder ? (folder + '/' + newFile) : newFile;
+    ops.push({ op: 'create_file', dest: destPath, content: content });
+  }
+  if (!ops.length) { alert('Enter a folder name or file name first.'); return; }
+  chatPreview = {
+    formatted_command: 'Manual Plan: ' + ops.map(o => o.op + ' ' + o.dest).join('; ') + '. Permission required.',
+    corrected_terms: [],
+    proposed_operations: ops
+  };
+  renderPane();
+}
+
+async function approveChatOps() {
+  if (!chatPreview || !(chatPreview.proposed_operations || []).length) return;
+  const lines = chatPreview.proposed_operations.map(o => '- [' + o.op + '] ' + (o.source ? o.source + ' -> ' : '') + o.dest).join('\n');
+  if (!confirm('Grant permission to execute these changes?\n\n' + lines)) return;
+  const ops = chatPreview.proposed_operations;
+  chatPreview = null;
+  await apiAction('/api/organize', { operations: ops, approved: true });
+}
+
 async function handleFiles(fileList) {
   const payload = [];
   for (const file of fileList) {
@@ -884,7 +1021,8 @@ async function handleFiles(fileList) {
     const bytes = new Uint8Array(buf);
     let bin = '';
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    payload.push({ name: file.name, content_b64: btoa(bin) });
+    const rel = file.webkitRelativePath && file.webkitRelativePath.trim() ? file.webkitRelativePath : file.name;
+    payload.push({ name: file.name, rel_path: rel, content_b64: btoa(bin) });
   }
   if (payload.length) await apiAction('/api/drop', { files: payload });
 }

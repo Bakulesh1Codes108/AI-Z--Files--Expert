@@ -15,6 +15,7 @@ from aifm.feedback import load_learned_rules, record_correction
 from aifm.graph import build_graph, write_graph_and_memory
 from aifm.metadata import enrich_files
 from aifm.nsfw_guard import apply_nsfw_guard
+from aifm.organizer import execute_organizer_operations, interpret_organizer_command
 from aifm.permissions import (
     apply_plan,
     build_plan,
@@ -251,6 +252,26 @@ def _cmd_learn(args: argparse.Namespace) -> int:
     return 2
 
 
+def _cmd_chat(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    pub_file = aifm_dir / "public_inventory.json"
+    if not pub_file.is_file():
+        pub = _run_full_scan(root, use_vlm=False)["public"]
+    else:
+        pub = json.loads(pub_file.read_text(encoding="utf-8")).get("files", [])
+    res = interpret_organizer_command(args.instruction, pub, root)
+    print(res["formatted_command"])
+    for op in res["proposed_operations"]:
+        print("  - [%s] %s -> %s" % (op.get("op"), op.get("source", "-"), op.get("dest", "")))
+    if args.confirm:
+        out = execute_organizer_operations(root, aifm_dir, res["proposed_operations"], approved=True)
+        print("Applied (dirs: %d, files created: %d, moved: %d)" % (len(out["created_dirs"]), len(out["created_files"]), len(out["moved"])))
+    else:
+        print("Dry-run only. Re-run with --confirm to execute.")
+    return 0
+
+
 def _cmd_ui(args: argparse.Namespace) -> int:
     root = Path(args.target).resolve()
     server, token = create_ui_server(root, port=args.port)
@@ -346,6 +367,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_learn.add_argument("--wrong", default=None)
     p_learn.add_argument("--note", default="")
     p_learn.set_defaults(func=_cmd_learn)
+
+    p_chat = sub.add_parser("chat", help="Translate noisy organize commands and apply with --confirm")
+    p_chat.add_argument("target", nargs="?", default=".")
+    p_chat.add_argument("instruction")
+    p_chat.add_argument("--confirm", action="store_true")
+    p_chat.set_defaults(func=_cmd_chat)
 
     p_ui = sub.add_parser("ui", help="Launch local 127.0.0.1 editable node-flow canvas UI")
     p_ui.add_argument("target", nargs="?", default=".")
