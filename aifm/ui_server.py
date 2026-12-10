@@ -49,6 +49,7 @@ _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _VALID_PATTERNS = frozenset({"dots", "hex", "grid", "waves", "clean"})
 _VALID_GLASS = frozenset({"liquid", "neu", "flat"})
 _VALID_ARROWS = frozenset({"liquid", "pulse", "solid"})
+_VALID_LAYOUTS = frozenset({"horizontal", "vertical"})
 
 STAGE_ORDER = ("intake", "scan", "vault", "local_filter", "ai_guide", "shift")
 
@@ -374,6 +375,11 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                         if theme_val not in VALID_THEMES:
                             raise ValueError("Unsupported theme: %s" % theme_val)
                         policy["ui_theme"] = theme_val
+                    if "canvas_layout" in body:
+                        layout_val = str(body["canvas_layout"]).strip().lower()
+                        if layout_val not in _VALID_LAYOUTS:
+                            raise ValueError("Unsupported canvas_layout: %s" % layout_val)
+                        policy["canvas_layout"] = layout_val
                     if "custom_theme" in body and isinstance(body["custom_theme"], dict):
                         cur_custom = dict(policy.get("custom_theme") or {})
                         incoming = body["custom_theme"]

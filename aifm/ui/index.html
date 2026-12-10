@@ -206,43 +206,51 @@
   }
   button.danger { border-color: var(--red); color: var(--red); }
 
-  /* Button-like Neumorphic Theme Bar */
-  .theme-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
+  /* Scrollable Theme Dropdown Button */
+  .theme-dropdown-wrap { position: relative; display: inline-block; }
+  .theme-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 232px;
+    max-height: 295px;
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: 14px;
     background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-    scrollbar-width: thin;
+    border: 1px solid var(--border);
+    box-shadow: 0 14px 34px var(--sh-dark), inset 0 1px 0 var(--spec);
+    backdrop-filter: blur(16px) saturate(145%);
+    -webkit-backdrop-filter: blur(16px) saturate(145%);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    z-index: 60;
   }
-  .theme-bar-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    margin-right: 2px;
-    white-space: nowrap;
-  }
+  .theme-menu[hidden] { display: none; }
   .theme-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-size: 11px;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 11.5px;
     font-weight: 600;
     white-space: nowrap;
     background: var(--card);
     color: var(--text);
     border: 1px solid var(--border);
-    box-shadow: 3px 3px 7px var(--sh-dark), -2px -2px 6px var(--sh-light), inset 0 1px 0 var(--spec);
+    box-shadow: 2px 2px 6px var(--sh-dark), inset 0 1px 0 var(--spec);
   }
+  .theme-btn-inline { width: auto; }
   .theme-btn.active {
     border-color: var(--accent);
     color: var(--accent);
     box-shadow: inset 3px 3px 7px var(--sh-dark), inset -2px -2px 5px var(--sh-light), 0 0 10px var(--glow);
   }
+  .theme-group-tag { font-size: 9.5px; color: var(--muted); font-weight: 500; }
   .swatch-dot {
     width: 11px;
     height: 11px;
@@ -506,10 +514,13 @@
     <button class="danger" onclick="apiAction('/api/stop', {})">Stop</button>
     <button class="primary" onclick="applyApproved()">Apply Approved</button>
     <button onclick="apiAction('/api/undo', {})">Undo</button>
-    <button onclick="switchTab('themes')">Themes Studio</button>
+    <button id="layout-toggle-btn" onclick="toggleCanvasLayout()" title="Switch Horizontal or Vertical process flow">Layout: Horizontal ⇄</button>
+    <div class="theme-dropdown-wrap">
+      <button id="theme-drop-btn" class="theme-btn theme-btn-inline" onclick="toggleThemeMenu(event)" title="Pick theme (scrollable list)"></button>
+      <div id="theme-menu" class="theme-menu" hidden></div>
+    </div>
   </div>
 </header>
-<div id="theme-pills" class="theme-bar" role="toolbar" aria-label="Visual themes"></div>
 <div class="loading-track"><div class="loading-wave"></div></div>
 <main>
   <section class="canvas-col">
@@ -624,17 +635,80 @@ function applyThemeAttr(themeName, customOverride) {
   renderThemePills();
 }
 
+const LAYOUT_PRESETS = {
+  horizontal: {
+    intake: { x: 16, y: 145 }, scan: { x: 184, y: 145 }, vault: { x: 356, y: 42 },
+    local_filter: { x: 356, y: 240 }, ai_guide: { x: 526, y: 240 }, shift: { x: 674, y: 145 }
+  },
+  vertical: {
+    intake: { x: 250, y: 18 }, scan: { x: 250, y: 126 }, vault: { x: 76, y: 242 },
+    local_filter: { x: 424, y: 242 }, ai_guide: { x: 424, y: 360 }, shift: { x: 250, y: 478 }
+  }
+};
+
+function getLayoutMode() {
+  const urlLay = new URLSearchParams(window.location.search).get('layout');
+  if (urlLay === 'vertical' || urlLay === 'horizontal') return urlLay;
+  return (appState.policy && appState.policy.canvas_layout === 'vertical') ? 'vertical' : 'horizontal';
+}
+
 function renderThemePills() {
-  const bar = document.getElementById('theme-pills');
+  const btn = document.getElementById('theme-drop-btn');
+  const menu = document.getElementById('theme-menu');
   const cur = document.documentElement.dataset.theme || 'scifi';
-  let html = '<span class="theme-bar-label">Themes:</span>';
-  THEME_CATALOG.forEach(t => {
-    const active = cur === t.id ? ' active' : '';
-    const swatch = 'background:linear-gradient(135deg,' + t.bg + ' 48%,' + t.accent + ' 52%)';
-    html += '<button class="theme-btn' + active + '" data-theme-btn="' + t.id + '" onclick="setTheme(\'' + t.id + '\')">' +
-      '<span class="swatch-dot" style="' + swatch + '"></span>' + esc(t.name) + '</button>';
-  });
-  bar.innerHTML = html;
+  const curMeta = THEME_CATALOG.find(t => t.id === cur) || THEME_CATALOG[0];
+  const curSwatch = 'background:linear-gradient(135deg,' + curMeta.bg + ' 48%,' + curMeta.accent + ' 52%)';
+  if (btn) {
+    btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px"><span class="swatch-dot" style="' + curSwatch + '"></span>' + esc(curMeta.name) + ' ▾</span>';
+  }
+  if (menu) {
+    let html = '';
+    THEME_CATALOG.forEach(t => {
+      const active = cur === t.id ? ' active' : '';
+      const swatch = 'background:linear-gradient(135deg,' + t.bg + ' 48%,' + t.accent + ' 52%)';
+      html += '<button class="theme-btn' + active + '" data-theme-btn="' + t.id + '" onclick="selectThemeFromMenu(\'' + t.id + '\')">' +
+        '<span style="display:inline-flex;align-items:center;gap:6px"><span class="swatch-dot" style="' + swatch + '"></span>' + esc(t.name) + '</span>' +
+        '<span class="theme-group-tag">' + esc(t.group) + '</span></button>';
+    });
+    html += '<button class="theme-btn" onclick="openThemeStudio()"><span>🎨 Custom Studio Settings</span><span class="theme-group-tag">Edit</span></button>';
+    menu.innerHTML = html;
+  }
+}
+
+function toggleThemeMenu(ev) {
+  if (ev) ev.stopPropagation();
+  const menu = document.getElementById('theme-menu');
+  if (menu) menu.hidden = !menu.hidden;
+}
+
+function selectThemeFromMenu(id) {
+  const menu = document.getElementById('theme-menu');
+  if (menu) menu.hidden = true;
+  setTheme(id);
+}
+
+function openThemeStudio() {
+  const menu = document.getElementById('theme-menu');
+  if (menu) menu.hidden = true;
+  switchTab('themes');
+}
+
+window.addEventListener('click', (ev) => {
+  const wrap = document.querySelector('.theme-dropdown-wrap');
+  const menu = document.getElementById('theme-menu');
+  if (menu && !menu.hidden && wrap && !wrap.contains(ev.target)) {
+    menu.hidden = true;
+  }
+});
+
+async function toggleCanvasLayout() {
+  const cur = getLayoutMode();
+  const next = cur === 'horizontal' ? 'vertical' : 'horizontal';
+  const nextPositions = JSON.parse(JSON.stringify(LAYOUT_PRESETS[next]));
+  appState.policy.canvas_layout = next;
+  appState.policy.node_positions = nextPositions;
+  renderAll();
+  await apiAction('/api/node-config', { canvas_layout: next, node_positions: nextPositions });
 }
 
 async function setTheme(themeName) {
@@ -691,6 +765,9 @@ function renderAll() {
   document.getElementById('vault-pill').textContent = (appState.vault_locked_count || 0) + ' vaulted (NSFW locked)';
   const wsEl = document.getElementById('ws-label');
   if (wsEl && appState.workspace_root) wsEl.textContent = appState.workspace_root;
+  const layBtn = document.getElementById('layout-toggle-btn');
+  const lay = getLayoutMode();
+  if (layBtn) layBtn.textContent = lay === 'vertical' ? 'Layout: Vertical ⇅' : 'Layout: Horizontal ⇄';
   const cs = appState.context_stats || {};
   document.getElementById('token-pill').textContent = cs.compact_tokens
     ? ('AI Context: ' + cs.compact_tokens + ' tok (' + cs.savings_pct + '% saved)')
@@ -700,15 +777,27 @@ function renderAll() {
 }
 
 function getPos(id) {
-  return (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || { x: 20, y: 80 };
+  const lay = getLayoutMode();
+  const urlLay = new URLSearchParams(window.location.search).get('layout');
+  if (urlLay === 'vertical' || urlLay === 'horizontal') {
+    return LAYOUT_PRESETS[urlLay][id] || { x: 20, y: 80 };
+  }
+  return (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || LAYOUT_PRESETS[lay][id] || { x: 20, y: 80 };
 }
 
 function renderCanvas() {
+  const lay = getLayoutMode();
   const layer = document.getElementById('nodes-layer');
+  const svg = document.getElementById('wires');
+  const w = lay === 'vertical' ? '760px' : '960px';
+  const h = lay === 'vertical' ? '610px' : '460px';
+  layer.style.width = w; layer.style.height = h;
+  svg.style.width = w; svg.style.height = h;
   layer.innerHTML = '';
   NODES_META.forEach(n => {
     const pos = getPos(n.id);
     const el = document.createElement('div');
+    el.id = 'node-' + n.id;
     el.className = 'node' + (n.cls ? ' ' + n.cls : '') + (selectedNode === n.id ? ' selected' : '') + (appState.current_stage === n.id ? ' active' : '');
     el.style.left = pos.x + 'px';
     el.style.top = pos.y + 'px';
@@ -729,6 +818,7 @@ function renderCanvas() {
 }
 
 function drawWires() {
+  const lay = getLayoutMode();
   const svg = document.getElementById('wires');
   const defs = svg.querySelector('defs').outerHTML;
   let paths = defs;
@@ -736,10 +826,20 @@ function drawWires() {
   const dur = fast ? '1.15s' : '2.8s';
   EDGES.forEach(([from, to], idx) => {
     const a = getPos(from), b = getPos(to);
-    const x1 = a.x + 156, y1 = a.y + 40;
-    const x2 = b.x, y2 = b.y + 40;
-    const dx = Math.max(36, (x2 - x1) * 0.5);
-    const d = 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 + ', ' + x2 + ' ' + y2;
+    let d = '';
+    if (lay === 'vertical') {
+      const aEl = document.getElementById('node-' + from);
+      const ah = (aEl && aEl.offsetHeight) ? aEl.offsetHeight : 86;
+      const x1 = a.x + 78, y1 = a.y + ah;
+      const x2 = b.x + 78, y2 = b.y;
+      const dy = Math.max(28, (y2 - y1) * 0.5);
+      d = 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + (y1 + dy) + ', ' + x2 + ' ' + (y2 - dy) + ', ' + x2 + ' ' + y2;
+    } else {
+      const x1 = a.x + 156, y1 = a.y + 40;
+      const x2 = b.x, y2 = b.y + 40;
+      const dx = Math.max(36, (x2 - x1) * 0.5);
+      d = 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 + ', ' + x2 + ' ' + y2;
+    }
     const lockedCls = to === 'vault' ? ' locked' : (appState.current_stage === to ? ' active' : '');
     paths += '<path class="wire-groove" d="' + d + '"></path>';
     paths += '<path class="wire-liquid" d="' + d + '"></path>';

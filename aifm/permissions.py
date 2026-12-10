@@ -22,6 +22,7 @@ def default_policy() -> Dict[str, Any]:
         "offline_only": True,
         "user_rules_override_ai": True,
         "ui_theme": "scifi",
+        "canvas_layout": "horizontal",
         "custom_theme": {
             "bg": "#0b1220",
             "panel": "#121c30",

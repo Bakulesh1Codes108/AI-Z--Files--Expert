@@ -184,10 +184,14 @@ class TestUiServer(unittest.TestCase):
                 ):
                     self.assertIn(theme, html)
 
-                # Switch theme via API (blockchain & cryptograph & custom)
-                with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "blockchain"}) as resp:
+                self.assertIn("theme-menu", html)
+                self.assertIn("toggleCanvasLayout", html)
+
+                # Switch theme and canvas layout (horizontal <-> vertical) via API
+                with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "blockchain", "canvas_layout": "vertical"}) as resp:
                     st_bc = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(st_bc["policy"]["ui_theme"], "blockchain")
+                self.assertEqual(st_bc["policy"]["canvas_layout"], "vertical")
 
                 with _req(
                     base + "/api/node-config?key=" + token,
