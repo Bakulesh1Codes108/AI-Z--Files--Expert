@@ -1,23 +1,27 @@
 """Loopback-only HTTP server for the editable 6-stage node-flow workflow canvas."""
 
 import base64
+import html as html_lib
 import hmac
 import json
 import re
 import secrets
 import shlex
+import shutil
+import subprocess
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Tuple
 
+from aifm.ai_providers import invoke_ai_assistant, list_providers
 from aifm.blueprint import generate_blueprint
 from aifm.context_pack import build_context_pack, estimate_tokens
 from aifm.feedback import load_learned_rules, record_correction
 from aifm.graph import build_graph, write_graph_and_memory
-from aifm.metadata import enrich_files
-from aifm.nsfw_guard import apply_nsfw_guard, sanitize_for_ui
+from aifm.metadata import VIDEO_EXTS, enrich_files
+from aifm.nsfw_guard import apply_nsfw_guard, assert_non_nsfw, sanitize_for_ui
 from aifm.organizer import (
     build_autocomplete_hints,
     execute_organizer_operations,
@@ -257,6 +261,8 @@ class CanvasController:
             "context_stats": getattr(self, "context_stats", {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}),
             "suggestions": generate_file_suggestions(self.public_files, self.root),
             "autocomplete_hints": build_autocomplete_hints(self.public_files),
+            "providers": list_providers(),
+            "goal_progress": _build_goal_progress(self.public_files, self.vault_count, str(policy.get("active_goal") or "documentary")),
         }
         return sanitize_for_ui(raw_payload)
 
@@ -279,6 +285,120 @@ class CanvasController:
                 self.context_stats = {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}
                 self._hydrate_from_disk()
         return self.run_scan(use_vlm=False)
+
+
+def _build_goal_progress(public_files: List[Dict[str, Any]], vault_count: int, goal: str = "documentary") -> Dict[str, Any]:
+    """Compute which non-NSFW files contribute to the active goal and expose anonymized NSFW vault slots."""
+    goal_cats = {
+        "documentary": {"images", "audio_video", "docs"},
+        "course": {"audio_video", "docs", "code"},
+        "report": {"docs", "data", "images"},
+    }.get(goal, {"images", "audio_video", "docs"})
+
+    contributors: List[Dict[str, Any]] = []
+    blocked_files: List[Dict[str, Any]] = []
+    for item in public_files:
+        assert_non_nsfw(item)
+        if item.get("threat_level") in ("medium", "high") or item.get("encrypted"):
+            blocked_files.append({
+                "id": item.get("id"),
+                "path": item.get("path"),
+                "reason": "locked_encrypted" if item.get("encrypted") else "security_warning",
+            })
+            continue
+        if item.get("category") in goal_cats:
+            contributors.append({
+                "id": item.get("id"),
+                "path": item.get("path"),
+                "category": item.get("category"),
+                "topic": item.get("topic"),
+                "tags": (item.get("tags") or [])[:4],
+                "description": item.get("description") or "",
+            })
+    total_eligible = len(contributors) + len(blocked_files)
+    pct = int(round((len(contributors) / max(total_eligible, 1)) * 100)) if total_eligible else 0
+    vault_slots = [
+        {"slot": i + 1, "label": "NSFW Vault #%d (0700 Locked — Redacted)" % (i + 1)}
+        for i in range(max(0, int(vault_count)))
+    ]
+    return {
+        "goal": goal,
+        "ready_count": len(contributors),
+        "blocked_count": len(blocked_files),
+        "completion_pct": pct,
+        "contributors": contributors[:30],
+        "blocked": blocked_files[:15],
+        "vault_slots": vault_slots[:12],
+    }
+
+
+def _svg_badge_thumb(title: str, subtitle: str, accent: str = "#00e5ff") -> bytes:
+    safe_t = html_lib.escape(title[:22])
+    safe_s = html_lib.escape(subtitle[:26])
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96" viewBox="0 0 160 96">'
+        '<rect width="160" height="96" rx="10" fill="#101828"/>'
+        '<rect x="2" y="2" width="156" height="92" rx="8" fill="none" stroke="%s" stroke-opacity="0.55" stroke-width="2"/>'
+        '<circle cx="24" cy="26" r="10" fill="%s" fill-opacity="0.22" stroke="%s" stroke-width="1.5"/>'
+        '<text x="42" y="30" fill="#e2f1ff" font-family="sans-serif" font-size="11" font-weight="bold">%s</text>'
+        '<text x="14" y="60" fill="#8bb4d9" font-family="sans-serif" font-size="10">%s</text>'
+        '</svg>'
+    ) % (accent, accent, accent, safe_t, safe_s)
+    return svg.encode("utf-8")
+
+
+def _safe_thumbnail_bytes(controller: CanvasController, file_id: str) -> Tuple[str, bytes]:
+    """Generate a compact thumbnail ONLY for verified non-NSFW public files."""
+    item = next((f for f in controller.public_files if str(f.get("id")) == str(file_id)), None)
+    if not item:
+        raise PermissionError("Thumbnail blocked: file not found in public non-NSFW index")
+    assert_non_nsfw(item)
+
+    if item.get("threat_level") == "high":
+        return "image/svg+xml", _svg_badge_thumb("HIGH RISK", str(item.get("topic") or "Quarantine"), "#ff5c7a")
+    if item.get("encrypted"):
+        return "image/svg+xml", _svg_badge_thumb("LOCKED FILE", Path(str(item["path"])).name, "#ffb020")
+
+    src_abs = (controller.root / str(item["path"])).resolve()
+    ext = src_abs.suffix.lower()
+    cat = str(item.get("category") or "")
+    thumb_dir = controller.aifm_dir / "thumbs"
+    sha = str(item.get("sha256") or file_id)
+    cached_jpg = thumb_dir / ("%s.jpg" % re.sub(r"[^A-Za-z0-9._-]+", "", sha)[:24])
+
+    if cached_jpg.is_file() and cached_jpg.stat().st_size > 100:
+        return "image/jpeg", cached_jpg.read_bytes()
+
+    if cat == "images" and src_abs.is_file():
+        head = src_abs.read_bytes()[:12]
+        valid_img = head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"RIFF"))
+        if valid_img:
+            if src_abs.stat().st_size <= 180_000:
+                ctype = {".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}.get(ext, "image/jpeg")
+                return ctype, src_abs.read_bytes()
+            sips = shutil.which("sips")
+            if sips:
+                thumb_dir.mkdir(parents=True, exist_ok=True)
+                subprocess.run(
+                    [sips, "-Z", "160", "-s", "format", "jpeg", str(src_abs), "--out", str(cached_jpg)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False,
+                )
+                if cached_jpg.is_file() and cached_jpg.stat().st_size > 100:
+                    return "image/jpeg", cached_jpg.read_bytes()
+
+    if cat == "audio_video" and ext in VIDEO_EXTS and src_abs.is_file():
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            thumb_dir.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [ffmpeg, "-y", "-ss", "00:00:00.5", "-i", str(src_abs), "-vframes", "1", "-vf", "scale=160:-1", str(cached_jpg)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6, check=False,
+            )
+            if cached_jpg.is_file() and cached_jpg.stat().st_size > 100:
+                return "image/jpeg", cached_jpg.read_bytes()
+        return "image/svg+xml", _svg_badge_thumb("VIDEO", str(item.get("topic") or "Media"), "#22e58b")
+
+    return "image/svg+xml", _svg_badge_thumb(cat.upper() or "FILE", str(item.get("topic") or Path(str(item["path"])).name), "#38bdf8")
 
 
 def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServer, str]:
@@ -338,12 +458,24 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                 self._send_headers(403, "text/plain; charset=utf-8")
                 self.wfile.write(b"Forbidden: session key required")
                 return
-            path = urllib.parse.urlparse(self.path).path
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
             if path == "/":
                 self._send_headers(200, "text/html; charset=utf-8", set_cookie=True)
                 self.wfile.write(ui_html)
             elif path == "/api/state":
                 self._send_json(200, controller.get_state())
+            elif path == "/api/providers":
+                self._send_json(200, {"providers": list_providers()})
+            elif path == "/api/thumb":
+                qs = urllib.parse.parse_qs(parsed.query)
+                fid = (qs.get("id") or [""])[0]
+                try:
+                    ctype, blob = _safe_thumbnail_bytes(controller, fid)
+                    self._send_headers(200, ctype)
+                    self.wfile.write(blob)
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
             else:
                 self._send_json(404, {"error": "Not found"})
 
@@ -367,7 +499,7 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                     self._send_json(200, controller.stop())
                 elif path == "/api/node-config":
                     policy = load_policy(controller.aifm_dir)
-                    for k in ("vlm_enabled", "skip_stage4", "never_touch_globs", "always_vault_globs", "topic_rules", "node_positions", "ai_cli_cmd"):
+                    for k in ("vlm_enabled", "skip_stage4", "never_touch_globs", "always_vault_globs", "topic_rules", "node_positions", "ai_cli_cmd", "active_goal"):
                         if k in body:
                             policy[k] = body[k]
                     if "ui_theme" in body:
@@ -422,6 +554,23 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                 elif path == "/api/chat":
                     msg = str(body.get("message") or "")
                     res = interpret_organizer_command(msg, controller.public_files, controller.root)
+                    self._send_json(200, res)
+                elif path == "/api/ai-chat":
+                    policy = load_policy(controller.aifm_dir)
+                    res = invoke_ai_assistant(
+                        provider_id=str(body.get("provider") or "local_offline"),
+                        message=str(body.get("message") or ""),
+                        root=controller.root,
+                        aifm_dir=controller.aifm_dir,
+                        public_files=controller.public_files,
+                        graph=controller.last_graph,
+                        learned_rules=load_learned_rules(controller.aifm_dir),
+                        vault_count=controller.vault_count,
+                        external_approved=bool(body.get("external_approved", False)),
+                        model_name=str(body.get("model") or ""),
+                        endpoint_url=str(body.get("endpoint_url") or ""),
+                        api_key=str(body.get("api_key") or ""),
+                    )
                     self._send_json(200, res)
                 elif path == "/api/organize":
                     ops = body.get("operations") or []

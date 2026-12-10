@@ -24,6 +24,8 @@ from aifm.vlm import classify_image
 DEFAULT_TOPIC_RULES: Dict[str, List[str]] = {
     "Family": ["family", "birthday", "wedding", "mom", "dad", "kids", "vacation", "portrait", "home"],
     "Aquarium-Shrimp": ["shrimp", "fish", "aquarium", "tank", "moss", "betta", "guppy", "planted", "coral"],
+    "Tutorials-Courses": ["tutorial", "course", "lecture", "lesson", "howto", "guide", "workshop", "podcast"],
+    "Travel-Vlogs": ["vlog", "travel", "trip", "beach", "mountain", "tour"],
     "Finance-Receipts": ["invoice", "receipt", "tax", "bank", "budget", "statement", "expense"],
     "Code-Projects": ["src", "test", "script", "module", "api", "app", "server", "cli"],
 }
@@ -353,8 +355,22 @@ def enrich_files(
                 "scenes": vid_res["scenes"],
             }
             tags.extend(vid_res.get("tags") or [])
+            stem_words = [
+                w for w in re.findall(r"[a-z]{3,}", Path(rel).stem.lower())
+                if w not in ("video", "vid", "mov", "mp4", "mkv", "webm", "1080p", "720p", "4k", "download", "downloaded")
+            ]
+            for sw in stem_words[:6]:
+                if sw not in tags:
+                    tags.append(sw)
+            md_kw, _ = _mdls_metadata(full_path)
+            tags.extend(md_kw)
             vlm_nsfw_risk = bool(vid_res.get("nsfw_risk", False))
-            desc = vid_res["description"]
+            base_vdesc = str(vid_res.get("description") or "").strip()
+            if stem_words and ("About:" not in base_vdesc):
+                about_str = "About: %s" % " ".join(stem_words[:6])
+                desc = "%s | %s" % (base_vdesc, about_str) if base_vdesc else about_str
+            else:
+                desc = base_vdesc
             classifier_backend = "video_pipeline"
             confidence = "high" if tags else "medium"
         elif ext in (".docx", ".xlsx", ".pptx"):

@@ -186,6 +186,9 @@ class TestUiServer(unittest.TestCase):
 
                 self.assertIn("theme-menu", html)
                 self.assertIn("toggleCanvasLayout", html)
+                self.assertIn("minimizeAllWindows", html)
+                self.assertIn("swapDockSide", html)
+                self.assertIn("ai-provider", html)
 
                 # Switch theme and canvas layout (horizontal <-> vertical) via API
                 with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "blockchain", "canvas_layout": "vertical"}) as resp:
@@ -277,6 +280,48 @@ class TestUiServer(unittest.TestCase):
                         st_ws = json.loads(resp.read().decode("utf-8"))
                     self.assertEqual(len(st_ws["files"]), 1)
                     self.assertEqual(st_ws["files"][0]["path"], "hello.txt")
+
+                    # Safe thumbnails & downloaded_videos metadata + NSFW thumb rejection + AI providers
+                    vid_dir = other / "downloaded_videos"
+                    vid_dir.mkdir(exist_ok=True)
+                    (vid_dir / "python_cli_tutorial.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+                    (vid_dir / "nsfw_secret_clip.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+                    with _req(base + "/api/scan?key=" + token, method="POST", body={"use_vlm": False}) as resp:
+                        st_vid = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(st_vid["vault_locked_count"], 1)
+                    self.assertEqual(len(st_vid["goal_progress"]["vault_slots"]), 1)
+                    vid_item = next(f for f in st_vid["files"] if "python_cli_tutorial" in f["path"])
+                    self.assertEqual(vid_item["topic"], "Tutorials-Courses")
+                    self.assertIn("tutorial", vid_item["tags"])
+
+                    with _req(base + "/api/thumb?id=" + vid_item["id"] + "&key=" + token) as resp:
+                        self.assertEqual(resp.status, 200)
+                        self.assertIn("image/", resp.headers.get("Content-Type", ""))
+
+                    with self.assertRaises(urllib.error.HTTPError) as thumb_err:
+                        _req(base + "/api/thumb?id=nonexistent_or_nsfw&key=" + token)
+                    self.assertEqual(thumb_err.exception.code, 403)
+
+                    with _req(base + "/api/providers?key=" + token) as resp:
+                        provs = json.loads(resp.read().decode("utf-8"))["providers"]
+                    self.assertTrue(any(p["id"] == "openrouter" for p in provs))
+
+                    with self.assertRaises(urllib.error.HTTPError) as ext_err:
+                        _req(
+                            base + "/api/ai-chat?key=" + token,
+                            method="POST",
+                            body={"provider": "openrouter", "message": "tag videos", "external_approved": False},
+                        )
+                    self.assertEqual(ext_err.exception.code, 403)
+
+                    with _req(
+                        base + "/api/ai-chat?key=" + token,
+                        method="POST",
+                        body={"provider": "local_offline", "message": "kepp tutorial videos in fldr Courses"},
+                    ) as resp:
+                        ai_res = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(ai_res["requires_permission"])
+                    self.assertGreaterEqual(len(ai_res["proposed_operations"]), 1)
             finally:
                 server.shutdown()
                 server.server_close()
