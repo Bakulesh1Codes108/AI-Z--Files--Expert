@@ -317,9 +317,10 @@ def _open_native_app_window(url: str) -> bool:
 
 def _cmd_ui(args: argparse.Namespace) -> int:
     root = Path(args.target).resolve()
-    server, token = create_ui_server(root, port=args.port)
+    req_key = bool(getattr(args, "require_key", False))
+    server, token = create_ui_server(root, port=args.port, require_key=req_key)
     host, port = server.server_address
-    url = "http://%s:%d/?key=%s" % (host, port, token)
+    url = ("http://%s:%d/?key=%s" % (host, port, token)) if req_key else ("http://%s:%d/" % (host, port))
     print("AI-Z Files Expert UI listening at %s" % url)
     if not args.no_open:
         if not (getattr(args, "app", False) and _open_native_app_window(url)):
@@ -428,6 +429,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--port", type=int, default=0)
     p_ui.add_argument("--no-open", action="store_true")
     p_ui.add_argument("--app", action="store_true", help="Open in chromeless native desktop app window (--app)")
+    p_ui.add_argument("--require-key", action="store_true", help="Require ?key= URL token even for GET /")
     p_ui.set_defaults(func=_cmd_ui)
 
     return parser

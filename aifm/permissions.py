@@ -108,6 +108,12 @@ def _unique_dest(dest: Path) -> Path:
         idx += 1
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp.%d" % os.getpid())
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(str(tmp), str(path))
+
+
 def _sync_lookup_queue(
     public_files: List[Dict[str, Any]],
     aifm_dir: Path,
@@ -144,7 +150,7 @@ def _sync_lookup_queue(
         })
 
     Path(aifm_dir).mkdir(parents=True, exist_ok=True)
-    q_path.write_text(json.dumps({"items": items}, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_text(q_path, json.dumps({"items": items}, indent=2) + "\n")
     return items
 
 
@@ -251,7 +257,7 @@ def build_plan(
         "lookup_pending_count": sum(1 for i in lookup_items if i["status"] == "pending"),
     }
     Path(aifm_dir).mkdir(parents=True, exist_ok=True)
-    (Path(aifm_dir) / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_text(Path(aifm_dir) / "plan.json", json.dumps(plan, indent=2) + "\n")
     return plan
 
 
@@ -497,7 +503,12 @@ def manage_lookup(
     q_path = Path(aifm_dir) / "lookup_queue.json"
     if not q_path.is_file():
         return []
-    data = json.loads(q_path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(q_path.read_text(encoding="utf-8"))
+    except Exception:
+        if action == "list":
+            return []
+        raise
     items = data.get("items") or []
 
     if action == "list":
@@ -527,7 +538,7 @@ def manage_lookup(
     if not found:
         raise KeyError("Lookup item not found: %s" % file_id)
 
-    q_path.write_text(json.dumps({"items": items}, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_text(q_path, json.dumps({"items": items}, indent=2) + "\n")
     return [row for row in items if not row.get("nsfw")]
 
 

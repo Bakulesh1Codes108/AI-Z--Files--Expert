@@ -474,8 +474,8 @@ def _safe_thumbnail_bytes(controller: CanvasController, file_id: str) -> Tuple[s
     return "image/svg+xml", _svg_badge_thumb(cat.upper() or "FILE", str(item.get("topic") or Path(str(item["path"])).name), "#38bdf8")
 
 
-def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServer, str]:
-    """Create loopback-only ThreadingHTTPServer with session token auth and strict CSP."""
+def create_ui_server(target_dir: Path, port: int = 0, require_key: bool = False) -> Tuple[ThreadingHTTPServer, str]:
+    """Create loopback-only ThreadingHTTPServer with HttpOnly SameSite=Strict session auth and strict CSP."""
     controller = CanvasController(target_dir)
     token = secrets.token_hex(24)
     cookie_name = "aifm-session-key"
@@ -528,14 +528,19 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
 
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            if path == "/" and (not require_key or self._is_authorized()):
+                self._send_headers(200, "text/html; charset=utf-8", set_cookie=True)
+                self.wfile.write(ui_html)
+                return
             if not self._is_authorized():
-                if parsed.path == "/":
+                if path == "/":
                     self._send_headers(403, "text/html; charset=utf-8")
                     self.wfile.write(
                         b"<!DOCTYPE html><html><body style='font-family:sans-serif;background:#061812;color:#e6fbf4;display:grid;place-items:center;height:100vh;margin:0'>"
                         b"<div style='background:#0d2c22;border:1px solid #2dd4bf;padding:24px;border-radius:14px;max-width:420px;text-align:center'>"
                         b"<h3>AI-Z Files Expert &mdash; Session Key Required</h3>"
-                        b"<p style='font-size:13px;color:#7fd4b7'>Open the full URL with <code>?key=...</code> printed in terminal/chat, or paste your key below:</p>"
+                        b"<p style='font-size:13px;color:#7fd4b7'>Started with <code>--require-key</code>. Open the full URL or paste your key below:</p>"
                         b"<form action='/' method='get' style='display:flex;gap:8px;margin-top:12px'>"
                         b"<input name='key' placeholder='Paste session key...' style='flex:1;padding:8px;border-radius:8px;border:1px solid #2dd4bf;background:#061812;color:#fff'>"
                         b"<button type='submit' style='padding:8px 14px;border-radius:8px;border:none;background:#2dd4bf;color:#061812;font-weight:700;cursor:pointer'>Unlock</button>"
@@ -545,11 +550,7 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                     self._send_headers(403, "text/plain; charset=utf-8")
                     self.wfile.write(b"Forbidden: session key required")
                 return
-            path = parsed.path
-            if path == "/":
-                self._send_headers(200, "text/html; charset=utf-8", set_cookie=True)
-                self.wfile.write(ui_html)
-            elif path == "/api/state":
+            if path == "/api/state":
                 self._send_json(200, controller.get_state())
             elif path == "/api/providers":
                 self._send_json(200, {"providers": list_providers()})

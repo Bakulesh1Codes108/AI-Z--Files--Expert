@@ -27,12 +27,17 @@ class TestUiServer(unittest.TestCase):
             t.start()
             try:
                 base = "http://%s:%d" % (host, port)
+                # /api/* routes always require session token / HttpOnly SameSite=Strict cookie
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
-                    _req(base + "/")
+                    _req(base + "/api/state")
                 self.assertEqual(ctx.exception.code, 403)
 
-                with _req(base + "/?key=" + token) as resp:
+                # Local GET / opens directly for the user and sets HttpOnly SameSite=Strict cookie + CSP
+                with _req(base + "/") as resp:
                     self.assertEqual(resp.status, 200)
+                    set_cookie = resp.headers.get("Set-Cookie", "")
+                    self.assertIn("HttpOnly", set_cookie)
+                    self.assertIn("SameSite=Strict", set_cookie)
                     csp = resp.headers.get("Content-Security-Policy", "")
                     self.assertIn("default-src 'self'", csp)
                     html = resp.read().decode("utf-8")
@@ -42,6 +47,23 @@ class TestUiServer(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+        # Optional --require-key locks bare GET / too
+        with tempfile.TemporaryDirectory() as tmp2:
+            s2, tok2 = create_ui_server(Path(tmp2), port=0, require_key=True)
+            h2, p2 = s2.server_address
+            t2 = threading.Thread(target=s2.serve_forever, daemon=True)
+            t2.start()
+            try:
+                b2 = "http://%s:%d" % (h2, p2)
+                with self.assertRaises(urllib.error.HTTPError) as ctx2:
+                    _req(b2 + "/")
+                self.assertEqual(ctx2.exception.code, 403)
+                with _req(b2 + "/?key=" + tok2) as resp2:
+                    self.assertEqual(resp2.status, 200)
+            finally:
+                s2.shutdown()
+                s2.server_close()
 
     def test_api_state_strips_nsfw_details_and_reports_locked_count(self):
         with tempfile.TemporaryDirectory() as tmp:
