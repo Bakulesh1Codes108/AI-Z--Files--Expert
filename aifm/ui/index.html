@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-Z Files Expert — Local Workflow Canvas</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #161b22;
+    --card: #1f2630;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #38bdf8;
+    --green: #3fb950;
+    --amber: #d29922;
+    --red: #f85149;
+    --purple: #a371f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .brand { font-weight: 700; font-size: 15px; letter-spacing: 0.2px; margin-right: 8px; }
+  .pill {
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill.lock { border-color: var(--amber); color: var(--amber); }
+  .pill.run { border-color: var(--green); color: var(--green); }
+  .controls { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  button {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #1f6feb; border-color: #388bfd; }
+  button.danger { border-color: var(--red); color: #ff7b72; }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  .canvas-wrap {
+    position: relative;
+    overflow: auto;
+    background-image: radial-gradient(#252c37 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  svg#wires {
+    position: absolute;
+    inset: 0;
+    width: 1200px;
+    height: 520px;
+    pointer-events: none;
+  }
+  .wire-bg { fill: none; stroke: #30363d; stroke-width: 2.5; }
+  .wire-flow {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2.5;
+    stroke-dasharray: 8 8;
+    animation: flow 1.2s linear infinite;
+    opacity: 0.35;
+  }
+  .wire-flow.active { opacity: 1; stroke: var(--green); }
+  .wire-flow.locked { stroke: var(--amber); stroke-dasharray: 4 6; opacity: 0.7; }
+  @keyframes flow { to { stroke-dashoffset: -32; } }
+  #nodes-layer { position: relative; width: 1200px; height: 520px; }
+  .node {
+    position: absolute;
+    width: 185px;
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    cursor: grab;
+    user-select: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  }
+  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+  .node.active { border-color: var(--green); }
+  .node.vault { border-color: var(--amber); }
+  .node-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .node-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .node-badge { margin-top: 6px; font-size: 11px; color: var(--accent); }
+  aside {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tabs button {
+    flex: 1;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 9px;
+    color: var(--muted);
+  }
+  .tabs button.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+  .pane { flex: 1; overflow-y: auto; padding: 12px; font-size: 12px; }
+  label { display: block; color: var(--muted); margin: 10px 0 4px; font-size: 11px; }
+  input[type="text"], textarea, select {
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-family: inherit;
+  }
+  textarea { min-height: 84px; font-family: ui-monospace, monospace; font-size: 11px; }
+  .item-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+  }
+  .item-title { font-weight: 600; word-break: break-all; margin-bottom: 3px; }
+  .item-meta { color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+  .row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">AI-Z Files Expert</span>
+  <span id="state-pill" class="pill">idle</span>
+  <span id="vault-pill" class="pill lock">0 vaulted (NSFW locked)</span>
+  <span id="stage-pill" class="pill">stage: intake</span>
+  <div class="controls">
+    <button class="primary" onclick="apiAction('/api/scan', {use_vlm: true})">Run Scan</button>
+    <button onclick="apiAction('/api/step', {})">Step</button>
+    <button onclick="apiAction('/api/pause', {})">Pause</button>
+    <button class="danger" onclick="apiAction('/api/stop', {})">Stop</button>
+    <button class="primary" onclick="applyApproved()">Apply Approved</button>
+    <button onclick="apiAction('/api/undo', {})">Undo</button>
+  </div>
+</header>
+<main>
+  <section class="canvas-wrap">
+    <svg id="wires">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"></path>
+        </marker>
+      </defs>
+    </svg>
+    <div id="nodes-layer"></div>
+  </section>
+  <aside>
+    <div class="tabs">
+      <button id="tab-inspector" class="active" onclick="switchTab('inspector')">Node Config</button>
+      <button id="tab-files" onclick="switchTab('files')">Files &amp; Notes</button>
+      <button id="tab-plan" onclick="switchTab('plan')">Plan &amp; Goals</button>
+    </div>
+    <div id="pane-content" class="pane"></div>
+  </aside>
+</main>
+<script>
+const NODES_META = [
+  { id: 'intake', title: '1. Dump Intake', desc: 'Messy folder input (read-only)' },
+  { id: 'scan', title: '2. Scan & Meta', desc: 'Magic bytes, video scenes, EXIF, encryption check' },
+  { id: 'vault', title: '3a. NSFW Lock', desc: 'Isolated 0700 vault; zero browser/web access', cls: 'vault' },
+  { id: 'local_filter', title: '3b. Layer 1 Local', desc: 'Offline VLM/Vision + user topic rules' },
+  { id: 'ai_guide', title: '4. Layer 2 AI Guide', desc: 'Permission-gated non-NSFW assist' },
+  { id: 'shift', title: '5. Shift & Organize', desc: 'Approved moves + undo history log' }
+];
+const EDGES = [
+  ['intake', 'scan'],
+  ['scan', 'vault'],
+  ['scan', 'local_filter'],
+  ['local_filter', 'ai_guide'],
+  ['ai_guide', 'shift']
+];
+
+let appState = { policy: {}, files: [], plan: [], lookup_queue: [], vault_locked_count: 0, pipeline_state: 'idle', current_stage: 'intake' };
+let selectedNode = 'local_filter';
+let currentTab = 'inspector';
+let selectedPlanIds = new Set();
+
+function qsKey() {
+  const p = new URLSearchParams(window.location.search);
+  return p.get('key') ? ('?key=' + encodeURIComponent(p.get('key'))) : '';
+}
+
+async function fetchState() {
+  const r = await fetch('/api/state' + qsKey());
+  if (!r.ok) return;
+  appState = await r.json();
+  if (selectedPlanIds.size === 0) {
+    (appState.plan || []).forEach(a => { if (a.status === 'pending') selectedPlanIds.add(a.id); });
+  }
+  renderAll();
+}
+
+async function apiAction(path, payload) {
+  const r = await fetch(path + qsKey(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+  if (!r.ok) {
+    const err = await r.text();
+    alert(err);
+  }
+  await fetchState();
+}
+
+function switchTab(t) {
+  currentTab = t;
+  ['inspector', 'files', 'plan'].forEach(k => {
+    document.getElementById('tab-' + k).classList.toggle('active', k === t);
+  });
+  renderPane();
+}
+
+function renderAll() {
+  const sp = document.getElementById('state-pill');
+  sp.textContent = appState.pipeline_state || 'idle';
+  sp.className = 'pill' + (appState.pipeline_state === 'running' ? ' run' : '');
+  document.getElementById('vault-pill').textContent = (appState.vault_locked_count || 0) + ' vaulted (NSFW locked)';
+  document.getElementById('stage-pill').textContent = 'stage: ' + (appState.current_stage || 'intake');
+  renderCanvas();
+  renderPane();
+}
+
+function getPos(id) {
+  const pos = (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || { x: 40, y: 80 };
+  return pos;
+}
+
+function renderCanvas() {
+  const layer = document.getElementById('nodes-layer');
+  layer.innerHTML = '';
+  NODES_META.forEach(n => {
+    const pos = getPos(n.id);
+    const el = document.createElement('div');
+    el.className = 'node' + (n.cls ? ' ' + n.cls : '') + (selectedNode === n.id ? ' selected' : '') + (appState.current_stage === n.id ? ' active' : '');
+    el.style.left = pos.x + 'px';
+    el.style.top = pos.y + 'px';
+    let badge = '';
+    if (n.id === 'scan') badge = (appState.files || []).length + ' public files';
+    if (n.id === 'vault') badge = (appState.vault_locked_count || 0) + ' locked (hidden)';
+    if (n.id === 'ai_guide') badge = (appState.lookup_queue || []).length + ' queued (non-NSFW)';
+    if (n.id === 'shift') badge = (appState.plan || []).filter(a => a.status === 'pending').length + ' pending moves';
+    el.innerHTML = '<div class="node-head"><span>' + n.title + '</span></div>' +
+      '<div class="node-desc">' + n.desc + '</div>' +
+      (badge ? '<div class="node-badge">' + badge + '</div>' : '');
+
+    el.addEventListener('mousedown', (ev) => startDrag(ev, n.id, el));
+    el.addEventListener('click', () => { selectedNode = n.id; renderCanvas(); renderPane(); });
+    layer.appendChild(el);
+  });
+  drawWires();
+}
+
+function drawWires() {
+  const svg = document.getElementById('wires');
+  const defs = svg.querySelector('defs').outerHTML;
+  let paths = defs;
+  EDGES.forEach(([from, to]) => {
+    const a = getPos(from), b = getPos(to);
+    const x1 = a.x + 185, y1 = a.y + 42;
+    const x2 = b.x, y2 = b.y + 42;
+    const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
+    const d = 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 + ', ' + x2 + ' ' + y2;
+    const cls = to === 'vault' ? 'wire-flow locked' : ('wire-flow' + (appState.pipeline_state === 'running' ? ' active' : ''));
+    paths += '<path class="wire-bg" d="' + d + '" marker-end="url(#arrow)"></path>';
+    paths += '<path class="' + cls + '" d="' + d + '"></path>';
+  });
+  svg.innerHTML = paths;
+}
+
+function startDrag(ev, id, el) {
+  const startX = ev.clientX, startY = ev.clientY;
+  const orig = getPos(id);
+  let moved = false;
+  function onMove(e) {
+    const nx = Math.max(10, orig.x + (e.clientX - startX));
+    const ny = Math.max(10, orig.y + (e.clientY - startY));
+    if (Math.abs(e.clientX - startX) > 3 || Math.abs(e.clientY - startY) > 3) moved = true;
+    el.style.left = nx + 'px';
+    el.style.top = ny + 'px';
+    if (!appState.policy.node_positions) appState.policy.node_positions = {};
+    appState.policy.node_positions[id] = { x: nx, y: ny };
+    drawWires();
+  }
+  function onUp() {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    if (moved) {
+      apiAction('/api/node-config', { node_positions: appState.policy.node_positions });
+    }
+  }
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+
+function renderPane() {
+  const pane = document.getElementById('pane-content');
+  if (currentTab === 'inspector') {
+    const p = appState.policy || {};
+    pane.innerHTML =
+      '<div class="item-card"><div class="item-title">Selected Node: ' + selectedNode + '</div>' +
+      '<div class="item-meta">User rules always override AI suggestions.</div></div>' +
+      '<label><input type="checkbox" id="cfg-vlm" ' + (p.vlm_enabled !== false ? 'checked' : '') + '> Enable local Vision/VLM (Apple Vision / loopback Ollama)</label>' +
+      '<label><input type="checkbox" id="cfg-skip4" ' + (p.skip_stage4 ? 'checked' : '') + '> Skip Stage 4 (AI Guide)</label>' +
+      '<label>Never-Touch Globs (comma separated)</label>' +
+      '<input type="text" id="cfg-never" value="' + esc((p.never_touch_globs || []).join(', ')) + '">' +
+      '<label>Always-Vault NSFW Globs (comma separated)</label>' +
+      '<input type="text" id="cfg-vault" value="' + esc((p.always_vault_globs || []).join(', ')) + '">' +
+      '<label>Topic Rules (JSON)</label>' +
+      '<textarea id="cfg-topics">' + esc(JSON.stringify(p.topic_rules || {}, null, 2)) + '</textarea>' +
+      '<div class="row-actions"><button class="primary" onclick="saveNodeConfig()">Save Node Config</button></div>';
+  } else if (currentTab === 'files') {
+    let html = '<div class="item-meta">NSFW items are hidden at the API boundary. No raw photo pixels are served.</div>';
+    (appState.files || []).forEach(f => {
+      html += '<div class="item-card">' +
+        '<div class="item-title">' + esc(f.path) + '</div>' +
+        '<div class="item-meta">' + esc(f.category) + ' • ' + esc(f.topic) + (f.encrypted ? ' • LOCKED' : '') + ' • src=' + esc(f.source) + '</div>' +
+        '<div>' + esc(f.description || '') + '</div>' +
+        '<div class="row-actions">' +
+        '<button onclick="promptNote(\'' + esc(f.id) + '\', \'' + esc(f.source) + '\')">Add / Edit Note</button>' +
+        (f.source === 'user' ? '<button class="danger" onclick="deleteNote(\'' + esc(f.id) + '\')">Delete Note</button>' : '') +
+        '</div></div>';
+    });
+    pane.innerHTML = html;
+  } else {
+    let html = '<div class="item-card"><div class="item-title">Generate Documentary / Course / Report Blueprint</div>' +
+      '<div class="row-actions">' +
+      '<select id="goal-select"><option value="documentary">Documentary</option><option value="course">Course</option><option value="report">Report</option></select>' +
+      '<button class="primary" onclick="runGoal()">Build Blueprint</button>' +
+      '</div></div>';
+    (appState.plan || []).forEach(a => {
+      const checked = selectedPlanIds.has(a.id) ? 'checked' : '';
+      html += '<div class="item-card"><label style="margin:0;color:var(--text)">' +
+        '<input type="checkbox" ' + checked + ' onchange="togglePlan(\'' + esc(a.id) + '\', this.checked)"> ' +
+        '[' + esc(a.action) + '] ' + esc(a.source) + ' → ' + esc(a.dest) + '</label>' +
+        '<div class="item-meta">status: ' + esc(a.status) + ' • ' + esc(a.reason) + '</div></div>';
+    });
+    pane.innerHTML = html;
+  }
+}
+
+function togglePlan(id, checked) {
+  if (checked) selectedPlanIds.add(id);
+  else selectedPlanIds.delete(id);
+}
+
+async function applyApproved() {
+  const ids = Array.from(selectedPlanIds);
+  if (!ids.length) { alert('Select at least one pending plan item.'); return; }
+  await apiAction('/api/apply', { approve_ids: ids });
+}
+
+async function saveNodeConfig() {
+  let topics = {};
+  try { topics = JSON.parse(document.getElementById('cfg-topics').value); }
+  catch (e) { alert('Invalid Topic Rules JSON'); return; }
+  const splitCsv = (v) => v.split(',').map(s => s.trim()).filter(Boolean);
+  await apiAction('/api/node-config', {
+    vlm_enabled: document.getElementById('cfg-vlm').checked,
+    skip_stage4: document.getElementById('cfg-skip4').checked,
+    never_touch_globs: splitCsv(document.getElementById('cfg-never').value),
+    always_vault_globs: splitCsv(document.getElementById('cfg-vault').value),
+    topic_rules: topics
+  });
+}
+
+async function promptNote(fileId, source) {
+  const desc = prompt('Enter your description for this file:');
+  if (desc === null) return;
+  const topic = prompt('Optional topic folder (e.g. Family, Aquarium-Shrimp):') || '';
+  const action = source === 'user' ? 'edit' : 'add';
+  if (action === 'edit' && !confirm('Confirm updating existing user note?')) return;
+  await apiAction('/api/note', {
+    action: action,
+    file_id: fileId,
+    description: desc,
+    topic: topic || null,
+    confirmed: true
+  });
+}
+
+async function deleteNote(fileId) {
+  if (!confirm('Delete your custom note for this file?')) return;
+  await apiAction('/api/note', { action: 'delete', file_id: fileId, confirmed: true });
+}
+
+async function runGoal() {
+  const goal = document.getElementById('goal-select').value;
+  await apiAction('/api/goal', { goal: goal });
+  alert('Generated .aifm/BLUEPRINT.md for goal: ' + goal);
+}
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+fetchState();
+</script>
+</body>
+</html>
