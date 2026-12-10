@@ -114,6 +114,8 @@ def _sync_lookup_queue(
     items: List[Dict[str, Any]] = []
     for f in public_files:
         assert_non_nsfw(f)
+        if f.get("threat_level") == "high":
+            continue
         if not (f.get("needs_lookup") or f.get("needs_ai_review")):
             continue
         fid = str(f["id"])
@@ -183,6 +185,19 @@ def build_plan(
         assert_non_nsfw(f)
         src = str(f["path"])
         if src in trash_sources or _matches_any(src, never_globs):
+            continue
+        if f.get("threat_level") == "high":
+            if not src.startswith(".aifm/quarantine-security/"):
+                actions.append({
+                    "id": "act_quar_" + str(f["id"]),
+                    "file_id": f["id"],
+                    "action": "quarantine",
+                    "source": src,
+                    "dest": ".aifm/quarantine-security/%s" % Path(src).name,
+                    "nsfw": False,
+                    "reason": ",".join(f.get("security_flags") or ["security_risk"]),
+                    "status": "pending",
+                })
             continue
         cat = _safe_segment(str(f.get("category") or "unknown"), fallback="unknown")
         topic = _safe_segment(str(f.get("topic") or "Unsorted"), fallback="Unsorted")
@@ -275,6 +290,11 @@ def apply_plan(
             safe_dest = _resolve_within_root(resolved_root, str(act["dest"]))
             dest_abs = _unique_dest(safe_dest)
             dest_abs.parent.mkdir(parents=True, exist_ok=True)
+            if act["action"] == "quarantine":
+                try:
+                    os.chmod(str(dest_abs.parent), 0o700)
+                except OSError:
+                    pass
             dest_rel = dest_abs.relative_to(resolved_root).as_posix()
 
         shutil.move(str(src_abs), str(dest_abs))

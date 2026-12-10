@@ -13,7 +13,10 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from aifm import SCHEMA_VERSION, __version__
+from aifm.algo_classifier import algo_classify_bytes
 from aifm.scanner import sha256_file
+from aifm.security import scan_file_security
 from aifm.video import analyze_video
 from aifm.vlm import classify_image
 
@@ -291,8 +294,18 @@ def enrich_files(
         encrypted, enc_notice = detect_encryption(full_path, ext)
         item["encrypted"] = encrypted
         item["encryption_notice"] = enc_notice
+        sec = scan_file_security(full_path, rel, cat)
+        item["threat_level"] = sec["threat_level"]
+        item["security_flags"] = sec["security_flags"]
+        item["security_notice"] = sec["security_notice"]
+        item["aifm_version"] = __version__
+        item["schema_version"] = SCHEMA_VERSION
+        classifier_backend = "local_metadata"
 
-        if encrypted:
+        if sec["threat_level"] == "high":
+            desc = sec["security_notice"]
+            confidence = "high"
+        elif encrypted:
             desc = enc_notice
             confidence = "low"
         elif cat == "images":
@@ -306,6 +319,7 @@ def enrich_files(
                 except OSError:
                     file_sha = ""
             vlm_res = classify_image(full_path, file_sha, cache_dir, policy=cfg) if use_vlm else {"labels": [], "description": "", "nsfw_risk": False, "backend": "none"}
+            classifier_backend = str(vlm_res.get("backend") or "none")
             tags.extend(vlm_res.get("labels") or [])
             md_kw, camera_make = _mdls_metadata(full_path)
             tags.extend(md_kw)
@@ -314,7 +328,7 @@ def enrich_files(
             vlm_nsfw_risk = bool(vlm_res.get("nsfw_risk", False))
             vlm_desc = str(vlm_res.get("description") or "").strip()
             desc = ("Image (%s): %s" % (dim_str, vlm_desc)) if vlm_desc else ("Image (%s)" % dim_str)
-            if not tags and GENERIC_CAM_RE.match(item.get("name", "")):
+            if (not tags or tags == ["general_image"]) and GENERIC_CAM_RE.match(item.get("name", "")):
                 needs_ai_review = True
                 confidence = "low"
             else:
@@ -338,6 +352,7 @@ def enrich_files(
             tags.extend(vid_res.get("tags") or [])
             vlm_nsfw_risk = bool(vid_res.get("nsfw_risk", False))
             desc = vid_res["description"]
+            classifier_backend = "video_pipeline"
             confidence = "high" if tags else "medium"
         elif ext in (".docx", ".xlsx", ".pptx"):
             desc = _inspect_office(full_path, ext)
@@ -354,9 +369,18 @@ def enrich_files(
         elif cat == "archives":
             desc = _inspect_archive(full_path, ext)
         else:
-            desc = "Unrecognized %s file (%s)" % (cat, item.get("magic") or ext)
+            try:
+                raw_sample = full_path.read_bytes()[:16384]
+            except OSError:
+                raw_sample = b""
+            algo_b = algo_classify_bytes(raw_sample)
+            classifier_backend = algo_b["backend"]
+            desc = "Unrecognized %s file (%s); %s" % (cat, item.get("magic") or ext, algo_b["description"])
+            tags.append(algo_b["label"])
             confidence = "low"
             needs_lookup = True
+
+        item["classifier_backend"] = classifier_backend
 
         tags = sorted(set(t.lower() for t in tags if t))
         topic = _assign_topic(rel, tags, cat, cfg)

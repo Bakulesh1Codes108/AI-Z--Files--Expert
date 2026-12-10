@@ -347,9 +347,12 @@ function renderPane() {
   } else if (currentTab === 'files') {
     let html = '<div class="item-meta">NSFW items are hidden at the API boundary. No raw photo pixels are served.</div>';
     (appState.files || []).forEach(f => {
+      const threatBadge = (f.threat_level && f.threat_level !== 'none')
+        ? (' • <span style="color:#ff7b72;font-weight:700">' + esc(f.threat_level.toUpperCase()) + ' RISK</span>')
+        : '';
       html += '<div class="item-card">' +
         '<div class="item-title">' + esc(f.path) + '</div>' +
-        '<div class="item-meta">' + esc(f.category) + ' • ' + esc(f.topic) + (f.encrypted ? ' • LOCKED' : '') + ' • src=' + esc(f.source) + '</div>' +
+        '<div class="item-meta">' + esc(f.category) + ' • ' + esc(f.topic) + (f.encrypted ? ' • LOCKED' : '') + threatBadge + ' • src=' + esc(f.source) + '</div>' +
         '<div>' + esc(f.description || '') + '</div>' +
         '<div class="row-actions">' +
         '<button onclick="promptNote(\'' + esc(f.id) + '\', \'' + esc(f.source) + '\')">Add / Edit Note</button>' +

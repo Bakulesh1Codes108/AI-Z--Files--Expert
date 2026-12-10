@@ -13,6 +13,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from aifm.algo_classifier import algo_classify_image
+
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
 DEFAULT_OLLAMA_MODEL = "moondream"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -261,6 +263,8 @@ def classify_image(
         result = _try_ollama(path, ollama_url, str(cfg.get("vlm_model") or DEFAULT_OLLAMA_MODEL))
     if result is None and cfg.get("use_apple_vision", True):
         result = _try_apple_vision(path, Path(cache_dir))
+    if result is None and cfg.get("use_algo_fallback", True):
+        result = algo_classify_image(path)
 
     if result is None:
         return _empty_result("none")

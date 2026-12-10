@@ -65,6 +65,8 @@ def build_graph(
             description=item.get("description", ""),
             tags=item.get("tags", []),
             encrypted=bool(item.get("encrypted", False)),
+            threat_level=item.get("threat_level", "none"),
+            security_flags=item.get("security_flags", []),
         )
 
         cat_id = "cat:" + cat
@@ -193,6 +195,16 @@ def render_memory_md(
             lines.append("- inode `%s`: %s" % (hl["inode"], paths))
     else:
         lines.append("- *(none)*")
+
+    sec_items = [f for f in public_files if f.get("threat_level") in ("medium", "high")]
+    if sec_items:
+        lines.extend(["", "## Security Warnings"])
+        for s in sec_items:
+            lines.append("- `%s` [%s]: %s" % (
+                s["path"],
+                str(s.get("threat_level")).upper(),
+                ", ".join(s.get("security_flags") or []),
+            ))
 
     lines.append("")
     return "\n".join(lines)

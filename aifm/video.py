@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from aifm.algo_classifier import algo_motion_between_frames
 from aifm.vlm import classify_image
 
 PTS_TIME_RE = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?)")
@@ -151,6 +152,7 @@ def analyze_video(
             "nsfw_risk": nsfw_risk,
         }
 
+    algo_motion = "unknown"
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg and use_vlm:
         with tempfile.TemporaryDirectory() as tmp:
@@ -214,8 +216,11 @@ def analyze_video(
                     "summary": cls.get("description") or "",
                 })
             tags = sorted(seen_tags)
+            algo_motion = algo_motion_between_frames(frames) if len(frames) >= 2 else "unknown"
 
     motion_profile = compute_motion_profile(duration, len(scene_timestamps) or len(scenes))
+    if motion_profile == "unknown" and algo_motion != "unknown":
+        motion_profile = algo_motion
     parts = ["Video file"]
     if resolution:
         parts.append(resolution)

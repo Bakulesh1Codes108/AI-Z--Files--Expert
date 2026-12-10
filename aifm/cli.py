@@ -7,6 +7,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from aifm import SCHEMA_VERSION, __version__
+from aifm.algo_classifier import ALGO_CLASSIFIER_VERSION
 from aifm.blueprint import generate_blueprint
 from aifm.graph import build_graph, write_graph_and_memory
 from aifm.metadata import enrich_files
@@ -66,9 +68,10 @@ def _run_full_scan(target: Path, use_vlm: bool = True, dedupe: bool = False) -> 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     res = _run_full_scan(Path(args.target), use_vlm=not args.no_vlm, dedupe=args.dedupe)
+    sec_warn = sum(1 for f in res["public"] if f.get("threat_level") in ("medium", "high"))
     print(
-        "Scan complete — Public files: %d | Vaulted (locked): %d | Pending actions: %d"
-        % (len(res["public"]), res["vaulted_count"], len(res["plan"]["actions"]))
+        "Scan complete (aifm %s) — Public files: %d | Vaulted (locked): %d | Security warnings: %d | Pending actions: %d"
+        % (__version__, len(res["public"]), res["vaulted_count"], sec_warn, len(res["plan"]["actions"]))
     )
     return 0
 
@@ -103,7 +106,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     plan = json.loads((aifm_dir / "plan.json").read_text(encoding="utf-8"))
     for act in plan.get("actions") or []:
         if act.get("nsfw"):
-            print("[%s] %s: <NSFW-LOCKED> -> %s (%s)" % (act["status"], act["id"], act["dest"], act["reason"]))
+            print("[%s] %s: <NSFW-LOCKED> -> .aifm/vault-nsfw/<locked> (%s)" % (act["status"], act["id"], act["reason"]))
         else:
             print("[%s] %s: %s -> %s (%s)" % (act["status"], act["id"], act["source"], act["dest"], act["reason"]))
     return 0
@@ -208,6 +211,11 @@ def _cmd_ui(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aifm", description="AI-Z Files Expert CLI")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version="aifm %s (schema v%s, algo-cv %s)" % (__version__, SCHEMA_VERSION, ALGO_CLASSIFIER_VERSION),
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_scan = sub.add_parser("scan", help="Scan folder and build memory, graph, and dry-run plan")
@@ -276,4 +284,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (PermissionError, ValueError, KeyError, FileNotFoundError) as exc:
+        print("Error: %s" % exc, file=sys.stderr)
+        return 1

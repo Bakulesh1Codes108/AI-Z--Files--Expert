@@ -23,6 +23,8 @@ def generate_blueprint(
 
     for item in public_files:
         assert_non_nsfw(item)
+        if item.get("threat_level") == "high":
+            continue
         by_topic[str(item.get("topic") or "Unsorted")].append(item)
         cat = str(item.get("category") or "")
         if cat == "audio_video":
