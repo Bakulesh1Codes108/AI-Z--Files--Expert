@@ -413,6 +413,15 @@
   .theme-tile { text-align: left; padding: 6px; border-radius: 10px; display: flex; flex-direction: column; gap: 4px; }
   .tile-preview { height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
   .color-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .live-nudge {
+    position: sticky; top: 10px; left: 50%; transform: translateX(-50%); width: fit-content; max-width: 90%;
+    margin: 0 auto; z-index: 40; display: flex; align-items: center; gap: 8px; padding: 6px 13px;
+    border-radius: 999px; background: var(--panel); border: 1px solid var(--accent);
+    box-shadow: 0 8px 24px var(--sh-dark), 0 0 12px var(--glow); font-size: 11.5px; font-weight: 600;
+    backdrop-filter: blur(14px); transition: opacity 0.35s ease, transform 0.25s ease;
+  }
+  .live-nudge.fade-out { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-6px); }
+  .live-nudge[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -422,7 +431,7 @@
   <span id="vault-pill" class="pill lock">0 vaulted</span>
   <span id="token-pill" class="pill tok">AI Context: ready</span>
   <div class="controls">
-    <button class="primary" onclick="apiAction('/api/scan', {use_vlm: true})">Run Scan</button>
+    <button class="primary" onclick="startLiveScan()">Run Scan</button>
     <button class="primary" onclick="applyApproved()">Apply</button>
     <div class="theme-dropdown-wrap">
       <button id="options-drop-btn" onclick="toggleOptionsMenu(event)">⋯ Options ▾</button>
@@ -475,6 +484,7 @@
       </span>
     </div>
     <div class="canvas-wrap">
+      <div id="live-nudge" class="live-nudge" hidden><span class="orb-dot" style="background:var(--accent)"></span><span id="nudge-text">Working...</span></div>
       <svg id="wires">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -578,6 +588,15 @@
             <span id="caret-sec-themes">▸</span>
           </div>
           <div id="sec-themes" class="acc-body" hidden></div>
+        </div>
+
+        <!-- 6. Activity & Error Log for AI Diagnostics (minimized by default) -->
+        <div class="acc-box">
+          <div class="acc-head" onclick="toggleSection('sec-logs')">
+            <span id="hdr-sec-logs">Activity &amp; AI Correction Log</span>
+            <span id="caret-sec-logs">▸</span>
+          </div>
+          <div id="sec-logs" class="acc-body" hidden></div>
         </div>
       </div>
     </div>
@@ -692,7 +711,7 @@ function swapDockSide() {
 }
 
 function minimizeAllWindows() {
-  ['sec-chat', 'sec-org', 'sec-files', 'sec-node', 'sec-themes'].forEach(id => toggleSection(id, false));
+  ['sec-chat', 'sec-org', 'sec-files', 'sec-node', 'sec-themes', 'sec-logs'].forEach(id => toggleSection(id, false));
   toggleTray(false);
 }
 
@@ -829,8 +848,51 @@ async function fetchState() {
   renderAll();
 }
 
+let nudgeHideTimer = null;
+let scanPollTimer = null;
+
+function showNudge(msg, sticky) {
+  const el = document.getElementById('live-nudge');
+  const txt = document.getElementById('nudge-text');
+  if (!el || !txt || !msg) return;
+  txt.textContent = msg;
+  el.hidden = false;
+  el.classList.remove('fade-out');
+  if (nudgeHideTimer) { clearTimeout(nudgeHideTimer); nudgeHideTimer = null; }
+  if (!sticky) {
+    nudgeHideTimer = setTimeout(() => {
+      el.classList.add('fade-out');
+      setTimeout(() => { el.hidden = true; }, 380);
+    }, 3200);
+  }
+}
+
+async function startLiveScan() {
+  showNudge('Starting local scan & checking files...', true);
+  setLoading(true);
+  await fetch('/api/scan' + qsKey(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ use_vlm: true, async: true })
+  });
+  await fetchState();
+  if (scanPollTimer) clearInterval(scanPollTimer);
+  scanPollTimer = setInterval(async () => {
+    await fetchState();
+    if (!appState.progress || !appState.progress.active) {
+      clearInterval(scanPollTimer);
+      scanPollTimer = null;
+      setLoading(false);
+      if (appState.progress && appState.progress.nudge) {
+        showNudge(appState.progress.nudge, false);
+      }
+    }
+  }, 350);
+}
+
 async function apiAction(path, payload) {
   setLoading(true);
+  showNudge('Running ' + path.replace('/api/', '') + '...', true);
   try {
     const r = await fetch(path + qsKey(), {
       method: 'POST',
@@ -842,6 +904,7 @@ async function apiAction(path, payload) {
       alert(err);
     }
     await fetchState();
+    showNudge('Updated (' + path.replace('/api/', '') + ' done)', false);
   } finally {
     setLoading(false);
   }
@@ -849,9 +912,13 @@ async function apiAction(path, payload) {
 
 function renderAll() {
   const sp = document.getElementById('state-pill');
-  document.getElementById('state-text').textContent = appState.pipeline_state || 'idle';
-  sp.className = 'pill' + (appState.pipeline_state === 'running' ? ' run' : '');
-  setLoading(appState.pipeline_state === 'running');
+  const prog = appState.progress || {};
+  document.getElementById('state-text').textContent = prog.active ? ('working ' + (prog.current || 0) + '/' + (prog.total || '?')) : (appState.pipeline_state || 'idle');
+  sp.className = 'pill' + ((prog.active || appState.pipeline_state === 'running') ? ' run' : '');
+  setLoading(prog.active || appState.pipeline_state === 'running');
+  if (prog.active && prog.nudge) {
+    showNudge(prog.nudge, true);
+  }
   document.getElementById('vault-pill').textContent = (appState.vault_locked_count || 0) + ' vaulted';
   const wsEl = document.getElementById('ws-label');
   if (wsEl && appState.workspace_root) wsEl.textContent = appState.workspace_root;
@@ -869,6 +936,65 @@ function renderAll() {
   renderFilesSec();
   renderNodeSec();
   renderThemesSec();
+  renderLogsSec();
+}
+
+function renderLogsSec() {
+  const hdr = document.getElementById('hdr-sec-logs');
+  const el = document.getElementById('sec-logs');
+  const logs = appState.activity_logs || [];
+  if (hdr) hdr.textContent = 'Activity & AI Correction Log (' + logs.length + ')';
+  if (!el) return;
+  let html = '<div class="row-actions" style="margin-top:0;margin-bottom:6px">' +
+    '<button class="primary" onclick="analyzeLogsWithAi()">Explain &amp; Fix Logs with AI</button>' +
+    '<button onclick="apiAction(\'/api/logs/clear\', {})">Clear Logs</button></div>';
+  if (!logs.length) {
+    html += '<div class="item-meta">No log events yet. Run a scan to record activity &amp; fallbacks.</div>';
+  }
+  logs.slice(0, 30).forEach(row => {
+    const col = row.level === 'ERROR' ? 'var(--red)' : (row.level === 'WARN' ? 'var(--amber)' : 'var(--muted)');
+    html += '<div class="item-card">' +
+      '<div class="item-meta"><strong style="color:' + col + '">' + esc(row.level) + '</strong> • ' + esc(row.stage) + (row.file_path ? (' • ' + esc(row.file_path)) : '') + '</div>' +
+      '<div>' + esc(row.message) + '</div>' +
+      (row.fix_hint ? '<div class="item-meta">Hint: ' + esc(row.fix_hint) + '</div>' : '') +
+      '</div>';
+  });
+  el.innerHTML = html;
+}
+
+async function analyzeLogsWithAi() {
+  toggleSection('sec-chat', true);
+  const promptMsg = 'Review recent activity logs, warnings, and fallbacks and suggest any corrections or fixes.';
+  chatMessages.push({ role: 'user', text: 'Analyze activity & error logs for fixes', ops: [], recs: [] });
+  renderChatPane();
+  setLoading(true);
+  showNudge('Sending sanitized activity logs to selected AI...', true);
+  try {
+    const res = await fetch('/api/ai-chat' + qsKey(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider: document.getElementById('ai-provider').value || 'local_offline',
+        message: promptMsg,
+        include_logs: true,
+        external_approved: document.getElementById('ai-ext-consent').checked,
+        model: document.getElementById('ai-model').value || '',
+        endpoint_url: document.getElementById('ai-url').value || '',
+        api_key: document.getElementById('ai-key').value || ''
+      })
+    });
+    const data = await res.json();
+    chatMessages.push({
+      role: 'ai',
+      text: !res.ok ? ('Blocked: ' + (data.error || res.statusText)) : ('[' + (data.provider_name || data.provider) + '] ' + (data.reply || data.formatted_command)),
+      ops: data.proposed_operations || [],
+      recs: data.recommendations || []
+    });
+    renderChatPane();
+    showNudge('AI log analysis ready in Chat', false);
+  } finally {
+    setLoading(false);
+  }
 }
 
 function getPos(id) {

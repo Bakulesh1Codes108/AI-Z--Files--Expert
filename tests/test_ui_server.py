@@ -189,6 +189,8 @@ class TestUiServer(unittest.TestCase):
                 self.assertIn("minimizeAllWindows", html)
                 self.assertIn("swapDockSide", html)
                 self.assertIn("ai-provider", html)
+                self.assertIn("live-nudge", html)
+                self.assertIn("analyzeLogsWithAi", html)
 
                 # Switch theme and canvas layout (horizontal <-> vertical) via API
                 with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "blockchain", "canvas_layout": "vertical"}) as resp:
@@ -322,6 +324,35 @@ class TestUiServer(unittest.TestCase):
                         ai_res = json.loads(resp.read().decode("utf-8"))
                     self.assertTrue(ai_res["requires_permission"])
                     self.assertGreaterEqual(len(ai_res["proposed_operations"]), 1)
+
+                    # Activity logs redacted & AI-consumable + async scan progress
+                    with _req(base + "/api/logs?key=" + token) as resp:
+                        logs_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertGreaterEqual(len(logs_data["logs"]), 1)
+                    self.assertNotIn("nsfw_secret_clip.mp4", json.dumps(logs_data))
+
+                    with _req(
+                        base + "/api/ai-chat?key=" + token,
+                        method="POST",
+                        body={"provider": "local_offline", "message": "fix warnings", "include_logs": True},
+                    ) as resp:
+                        ai_log_res = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(ai_log_res["requires_permission"])
+
+                    with _req(base + "/api/scan?key=" + token, method="POST", body={"use_vlm": False, "async": True}) as resp:
+                        self.assertIn(resp.status, (200, 202))
+                    for _ in range(30):
+                        with _req(base + "/api/state?key=" + token) as resp:
+                            st_poll = json.loads(resp.read().decode("utf-8"))
+                        if not st_poll["progress"]["active"]:
+                            break
+                        time.sleep(0.05)
+                    self.assertFalse(st_poll["progress"]["active"])
+                    self.assertIn("Done:", st_poll["progress"]["nudge"])
+
+                    with _req(base + "/api/logs/clear?key=" + token, method="POST", body={}) as resp:
+                        cleared = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(cleared["activity_logs"], [])
             finally:
                 server.shutdown()
                 server.server_close()

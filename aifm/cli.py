@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from aifm import SCHEMA_VERSION, __version__
 from aifm.algo_classifier import ALGO_CLASSIFIER_VERSION
+from aifm.activity_log import format_logs_for_ai
 from aifm.blueprint import generate_blueprint
 from aifm.context_pack import build_context_pack
 from aifm.feedback import load_learned_rules, record_correction
@@ -275,6 +276,12 @@ def _cmd_chat(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_logs(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    print(format_logs_for_ai(root / ".aifm", limit=args.limit))
+    return 0
+
+
 def _open_native_app_window(url: str) -> bool:
     """Launch UI in a frameless chromeless desktop window (--app=...) when Chromium/Edge is installed."""
     candidates = [
@@ -410,6 +417,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_chat.add_argument("instruction")
     p_chat.add_argument("--confirm", action="store_true")
     p_chat.set_defaults(func=_cmd_chat)
+
+    p_logs = sub.add_parser("logs", help="Show recent redacted activity & AI diagnostic logs")
+    p_logs.add_argument("target", nargs="?", default=".")
+    p_logs.add_argument("--limit", type=int, default=30)
+    p_logs.set_defaults(func=_cmd_logs)
 
     p_ui = sub.add_parser("ui", help="Launch local 127.0.0.1 editable node-flow canvas UI")
     p_ui.add_argument("target", nargs="?", default=".")

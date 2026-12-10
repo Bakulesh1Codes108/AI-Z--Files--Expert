@@ -11,7 +11,7 @@ import tarfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from aifm import SCHEMA_VERSION, __version__
 from aifm.algo_classifier import algo_classify_bytes
@@ -274,6 +274,7 @@ def enrich_files(
     user_notes: Optional[Dict[str, Any]] = None,
     learned_rules: Optional[List[Dict[str, Any]]] = None,
     use_vlm: bool = True,
+    progress_cb: Optional[Callable[[int, int, str, str], None]] = None,
 ) -> List[Dict[str, Any]]:
     """Enrich scanned file entries with offline metadata, encryption notices, learned rules, and user notes."""
     cfg = policy or {}
@@ -282,10 +283,15 @@ def enrich_files(
     resolved_root = Path(root).resolve()
     cache_dir = resolved_root / ".aifm"
     enriched: List[Dict[str, Any]] = []
+    total = len(files)
 
-    for base in files:
+    for idx, base in enumerate(files, start=1):
         item = dict(base)
         rel = str(item["path"])
+        if progress_cb:
+            low_rel = rel.lower()
+            safe_lbl = "[Protected Check]" if any(k in low_rel for k in ("nsfw", "private", "adult", "secret")) else Path(rel).name
+            progress_cb(idx, total, safe_lbl, "Inspecting %d/%d: %s" % (idx, total, safe_lbl))
         full_path = resolved_root / rel
         ext = str(item.get("ext") or "").lower()
         cat = str(item.get("category") or "unknown")

@@ -10,11 +10,13 @@ import shlex
 import shutil
 import subprocess
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from aifm.activity_log import append_log, clear_logs, format_logs_for_ai, read_logs
 from aifm.ai_providers import invoke_ai_assistant, list_providers
 from aifm.blueprint import generate_blueprint
 from aifm.context_pack import build_context_pack, estimate_tokens
@@ -76,6 +78,10 @@ class CanvasController:
         self.last_graph: Dict[str, Any] = {}
         self.ai_last_run: Dict[str, Any] = {}
         self.context_stats: Dict[str, Any] = {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}
+        self.progress: Dict[str, Any] = {
+            "active": False, "stage": "idle", "current": 0, "total": 0,
+            "current_file": "", "nudge": "", "started_at": 0.0,
+        }
         self._hydrate_from_disk()
 
     def _hydrate_from_disk(self) -> None:
@@ -118,63 +124,128 @@ class CanvasController:
                 pass
         return {}
 
+    def _set_progress(self, active: bool, stage: str, nudge: str, current: int = 0, total: int = 0, cur_file: str = "") -> None:
+        with self.state_lock:
+            started = self.progress.get("started_at") or time.time()
+            if active and not self.progress.get("active"):
+                started = time.time()
+            self.progress = {
+                "active": bool(active),
+                "stage": stage,
+                "current": int(current),
+                "total": int(total),
+                "current_file": str(cur_file),
+                "nudge": str(nudge),
+                "started_at": started if active else 0.0,
+            }
+
+    def start_scan_async(self, use_vlm: bool = True, dedupe: bool = False) -> Dict[str, Any]:
+        with self.state_lock:
+            if self.progress.get("active"):
+                return self.get_state_unlocked()
+            self.progress = {
+                "active": True, "stage": "scan", "current": 0, "total": 0,
+                "current_file": "", "nudge": "Starting local file & media scan...", "started_at": time.time(),
+            }
+            self.pipeline_state = "running"
+        threading.Thread(target=self.run_scan, args=(use_vlm, dedupe), daemon=True).start()
+        return self.get_state()
+
     def run_scan(self, use_vlm: bool = True, dedupe: bool = False) -> Dict[str, Any]:
         with self.op_lock:
-            with self.state_lock:
-                self.stop_event.clear()
-                self.pause_event.clear()
-                self.pipeline_state = "running"
-                self.current_stage = "scan"
-                policy = load_policy(self.aifm_dir)
+            try:
+                with self.state_lock:
+                    self.stop_event.clear()
+                    self.pause_event.clear()
+                    self.pipeline_state = "running"
+                    self.current_stage = "scan"
+                    policy = load_policy(self.aifm_dir)
+                self._set_progress(True, "scan", "Scanning directory & reading file headers...")
+                append_log(self.aifm_dir, "INFO", "scan", "Started workspace scan", file_path=self.root.name)
 
-            scan = scan_directory(self.root)
-            if self.stop_event.is_set() or self.pause_event.is_set():
-                return self.get_state()
+                scan = scan_directory(self.root)
+                total_files = len(scan.get("files") or [])
+                if self.stop_event.is_set() or self.pause_event.is_set():
+                    self._set_progress(False, "paused", "Scan paused/stopped by user")
+                    return self.get_state()
 
-            with self.state_lock:
-                self.current_stage = "local_filter"
-            learned = load_learned_rules(self.aifm_dir)
-            enriched = enrich_files(
-                scan["files"],
-                self.root,
-                policy=policy,
-                user_notes=self._load_notes(),
-                learned_rules=learned,
-                use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
-            )
-            if self.stop_event.is_set() or self.pause_event.is_set():
-                return self.get_state()
+                with self.state_lock:
+                    self.current_stage = "local_filter"
+                learned = load_learned_rules(self.aifm_dir)
 
-            with self.state_lock:
-                self.current_stage = "vault"
-            public, vaulted = apply_nsfw_guard(enriched, self.aifm_dir, policy=policy, root=self.root)
-            graph = build_graph(
-                public,
-                scan.get("duplicates") or [],
-                scan.get("hard_links") or [],
-                self.root,
-            )
-            write_graph_and_memory(scan, public, len(vaulted), self.root)
-            build_plan(public, vaulted, scan.get("duplicates") or [], policy, self.aifm_dir, dedupe=dedupe)
-            ctx_stats = build_context_pack(public, graph, learned, len(vaulted), self.aifm_dir)
-            (self.aifm_dir / "public_inventory.json").write_text(
-                json.dumps({"files": public}, indent=2) + "\n",
-                encoding="utf-8",
-            )
+                def _on_prog(idx: int, total: int, safe_lbl: str, msg: str) -> None:
+                    self._set_progress(True, "local_filter", msg, current=idx, total=total, cur_file=safe_lbl)
 
-            with self.state_lock:
-                self.public_files = public
-                self.vault_count = len(vaulted)
-                self.last_scan = scan
-                self.last_graph = graph
-                self.context_stats = {
-                    "raw_tokens": ctx_stats["raw_tokens"],
-                    "compact_tokens": ctx_stats["compact_tokens"],
-                    "savings_pct": ctx_stats["savings_pct"],
-                }
-                self.current_stage = "ai_guide" if not policy.get("skip_stage4") else "shift"
-                self.pipeline_state = "paused" if self.current_stage == "ai_guide" else "ready"
-                return self.get_state_unlocked()
+                enriched = enrich_files(
+                    scan["files"],
+                    self.root,
+                    policy=policy,
+                    user_notes=self._load_notes(),
+                    learned_rules=learned,
+                    use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
+                    progress_cb=_on_prog,
+                )
+                if self.stop_event.is_set() or self.pause_event.is_set():
+                    self._set_progress(False, "paused", "Scan paused/stopped by user")
+                    return self.get_state()
+
+                with self.state_lock:
+                    self.current_stage = "vault"
+                self._set_progress(True, "vault", "Checking NSFW isolation vault & security rules...", current=total_files, total=total_files)
+                public, vaulted = apply_nsfw_guard(enriched, self.aifm_dir, policy=policy, root=self.root)
+
+                for item in public:
+                    if item.get("threat_level") == "high":
+                        append_log(self.aifm_dir, "WARN", "security", item.get("security_notice") or "High security risk", file_path=item["path"], fix_hint="Inspect in quarantine before opening")
+                    elif item.get("encrypted"):
+                        append_log(self.aifm_dir, "WARN", "metadata", "Password-protected file locked", file_path=item["path"], fix_hint="Use Note button to add user summary")
+                    elif item.get("classifier_backend") == "algo_cv_fallback" and use_vlm:
+                        append_log(self.aifm_dir, "INFO", "vision", "Used offline algorithmic CV fallback", file_path=item["path"], fix_hint="Enable Apple Vision or local Ollama moondream for richer captions")
+                if vaulted:
+                    append_log(self.aifm_dir, "INFO", "vault", "Isolated %d item(s) inside 0700 NSFW vault" % len(vaulted), is_nsfw=True)
+
+                self._set_progress(True, "ai_guide", "Updating graph & low-token AI_CONTEXT.md...", current=total_files, total=total_files)
+                graph = build_graph(
+                    public,
+                    scan.get("duplicates") or [],
+                    scan.get("hard_links") or [],
+                    self.root,
+                )
+                write_graph_and_memory(scan, public, len(vaulted), self.root)
+                build_plan(public, vaulted, scan.get("duplicates") or [], policy, self.aifm_dir, dedupe=dedupe)
+                ctx_stats = build_context_pack(public, graph, learned, len(vaulted), self.aifm_dir)
+                (self.aifm_dir / "public_inventory.json").write_text(
+                    json.dumps({"files": public}, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                append_log(self.aifm_dir, "INFO", "scan", "Scan ready: %d public files, %d vaulted (%d AI tokens)" % (len(public), len(vaulted), ctx_stats["compact_tokens"]))
+
+                with self.state_lock:
+                    self.public_files = public
+                    self.vault_count = len(vaulted)
+                    self.last_scan = scan
+                    self.last_graph = graph
+                    self.context_stats = {
+                        "raw_tokens": ctx_stats["raw_tokens"],
+                        "compact_tokens": ctx_stats["compact_tokens"],
+                        "savings_pct": ctx_stats["savings_pct"],
+                    }
+                    self.current_stage = "ai_guide" if not policy.get("skip_stage4") else "shift"
+                    self.pipeline_state = "paused" if self.current_stage == "ai_guide" else "ready"
+                    self.progress = {
+                        "active": False,
+                        "stage": self.current_stage,
+                        "current": len(public),
+                        "total": total_files,
+                        "current_file": "",
+                        "nudge": "Done: %d files indexed (%d AI tokens)" % (len(public), ctx_stats["compact_tokens"]),
+                        "started_at": 0.0,
+                    }
+                    return self.get_state_unlocked()
+            except Exception as exc:
+                append_log(self.aifm_dir, "ERROR", "scan", "Scan failed: %s" % exc, fix_hint="Check folder permissions and retry scan")
+                self._set_progress(False, "error", "Scan error logged — inspect Activity Log")
+                raise
 
     def run_ai_stage(self) -> Dict[str, Any]:
         with self.op_lock:
@@ -263,6 +334,8 @@ class CanvasController:
             "autocomplete_hints": build_autocomplete_hints(self.public_files),
             "providers": list_providers(),
             "goal_progress": _build_goal_progress(self.public_files, self.vault_count, str(policy.get("active_goal") or "documentary")),
+            "progress": dict(self.progress),
+            "activity_logs": read_logs(self.aifm_dir, limit=40),
         }
         return sanitize_for_ui(raw_payload)
 
@@ -480,6 +553,8 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                 self._send_json(200, controller.get_state())
             elif path == "/api/providers":
                 self._send_json(200, {"providers": list_providers()})
+            elif path == "/api/logs":
+                self._send_json(200, {"logs": read_logs(controller.aifm_dir, limit=100), "ai_summary": format_logs_for_ai(controller.aifm_dir)})
             elif path == "/api/thumb":
                 qs = urllib.parse.parse_qs(parsed.query)
                 fid = (qs.get("id") or [""])[0]
@@ -501,7 +576,15 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
             try:
                 body = self._read_json()
                 if path == "/api/scan":
-                    self._send_json(200, controller.run_scan(use_vlm=body.get("use_vlm", True), dedupe=bool(body.get("dedupe", False))))
+                    use_v = body.get("use_vlm", True)
+                    dd = bool(body.get("dedupe", False))
+                    if body.get("async"):
+                        self._send_json(202, controller.start_scan_async(use_vlm=use_v, dedupe=dd))
+                    else:
+                        self._send_json(200, controller.run_scan(use_vlm=use_v, dedupe=dd))
+                elif path == "/api/logs/clear":
+                    clear_logs(controller.aifm_dir)
+                    self._send_json(200, controller.get_state())
                 elif path == "/api/run-ai":
                     self._send_json(200, controller.run_ai_stage())
                 elif path == "/api/step":
@@ -569,10 +652,12 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                     res = interpret_organizer_command(msg, controller.public_files, controller.root)
                     self._send_json(200, res)
                 elif path == "/api/ai-chat":
-                    policy = load_policy(controller.aifm_dir)
+                    msg = str(body.get("message") or "")
+                    if body.get("include_logs"):
+                        msg = (msg + "\n\n" + format_logs_for_ai(controller.aifm_dir)).strip()
                     res = invoke_ai_assistant(
                         provider_id=str(body.get("provider") or "local_offline"),
-                        message=str(body.get("message") or ""),
+                        message=msg,
                         root=controller.root,
                         aifm_dir=controller.aifm_dir,
                         public_files=controller.public_files,
