@@ -454,11 +454,24 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
             return parsed if isinstance(parsed, dict) else {}
 
         def do_GET(self) -> None:
-            if not self._is_authorized():
-                self._send_headers(403, "text/plain; charset=utf-8")
-                self.wfile.write(b"Forbidden: session key required")
-                return
             parsed = urllib.parse.urlparse(self.path)
+            if not self._is_authorized():
+                if parsed.path == "/":
+                    self._send_headers(403, "text/html; charset=utf-8")
+                    self.wfile.write(
+                        b"<!DOCTYPE html><html><body style='font-family:sans-serif;background:#061812;color:#e6fbf4;display:grid;place-items:center;height:100vh;margin:0'>"
+                        b"<div style='background:#0d2c22;border:1px solid #2dd4bf;padding:24px;border-radius:14px;max-width:420px;text-align:center'>"
+                        b"<h3>AI-Z Files Expert &mdash; Session Key Required</h3>"
+                        b"<p style='font-size:13px;color:#7fd4b7'>Open the full URL with <code>?key=...</code> printed in terminal/chat, or paste your key below:</p>"
+                        b"<form action='/' method='get' style='display:flex;gap:8px;margin-top:12px'>"
+                        b"<input name='key' placeholder='Paste session key...' style='flex:1;padding:8px;border-radius:8px;border:1px solid #2dd4bf;background:#061812;color:#fff'>"
+                        b"<button type='submit' style='padding:8px 14px;border-radius:8px;border:none;background:#2dd4bf;color:#061812;font-weight:700;cursor:pointer'>Unlock</button>"
+                        b"</form></div></body></html>"
+                    )
+                else:
+                    self._send_headers(403, "text/plain; charset=utf-8")
+                    self.wfile.write(b"Forbidden: session key required")
+                return
             path = parsed.path
             if path == "/":
                 self._send_headers(200, "text/html; charset=utf-8", set_cookie=True)
