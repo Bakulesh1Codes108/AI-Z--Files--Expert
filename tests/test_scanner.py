@@ -48,6 +48,12 @@ class TestScanner(unittest.TestCase):
             self.assertEqual(detect_magic_category(pdf_noext), ("docs", "pdf_magic"))
             self.assertEqual(detect_magic_category(zip_dat), ("archives", "zip_magic"))
 
+    def test_heic_ftyp_stays_images_not_audio_video(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            heic = Path(tmp) / "IMG_9999.heic"
+            heic.write_bytes(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic")
+            self.assertEqual(detect_magic_category(heic), ("images", "heic_magic"))
+
     def test_skips_symlinks_and_excluded_dirs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

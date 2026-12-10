@@ -74,6 +74,38 @@ class TestNsfwGuard(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(os.stat(str(vault_dir)).st_mode), 0o700)
             self.assertEqual(stat.S_IMODE(os.stat(str(vault_json)).st_mode), 0o600)
 
+    def test_rescan_preserves_existing_in_vault_items_on_disk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aifm_dir = root / ".aifm"
+            vault_dir = aifm_dir / "vault-nsfw"
+            vault_dir.mkdir(parents=True)
+            (vault_dir / "locked.jpg").write_bytes(b"already-vaulted")
+            (vault_dir / "vault.json").write_text(
+                json.dumps({
+                    "items": [{
+                        "id": "f_locked",
+                        "path": ".aifm/vault-nsfw/locked.jpg",
+                        "original_path": "sub/locked.jpg",
+                        "size": 15,
+                        "sha256": "deadbeef",
+                        "in_vault": True,
+                        "reason": "local_nsfw_guard",
+                    }]
+                }),
+                encoding="utf-8",
+            )
+            public, vaulted = apply_nsfw_guard(
+                [{"id": "f_pub", "path": "notes.md", "tags": []}],
+                aifm_dir,
+                {},
+            )
+            self.assertEqual(len(public), 1)
+            self.assertEqual(len(vaulted), 1)
+            self.assertEqual(vaulted[0]["id"], "f_locked")
+            saved = json.loads((vault_dir / "vault.json").read_text(encoding="utf-8"))
+            self.assertEqual([i["id"] for i in saved["items"]], ["f_locked"])
+
 
 if __name__ == "__main__":
     unittest.main()

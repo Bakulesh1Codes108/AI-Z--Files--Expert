@@ -213,10 +213,10 @@ def _inspect_archive(path: Path, ext: str) -> str:
     return "Archive (%s)" % ext
 
 
-def _mdls_keywords(path: Path) -> List[str]:
+def _mdls_metadata(path: Path) -> Tuple[List[str], str]:
     mdls = shutil.which("mdls")
     if not mdls:
-        return []
+        return [], ""
     try:
         proc = subprocess.run(
             [mdls, "-name", "kMDItemKeywords", "-name", "kMDItemAcquisitionMake", str(path)],
@@ -227,19 +227,29 @@ def _mdls_keywords(path: Path) -> List[str]:
             check=False,
         )
         if proc.returncode != 0:
-            return []
-        found = re.findall(r'"([^"]{2,40})"', proc.stdout)
-        return [x.strip().lower() for x in found if x.strip()]
+            return [], ""
+        keywords: List[str] = []
+        camera_make = ""
+        for line in proc.stdout.splitlines():
+            if "kMDItemKeywords" in line:
+                keywords.extend(x.strip().lower() for x in re.findall(r'"([^"]{2,40})"', line) if x.strip())
+            elif "kMDItemAcquisitionMake" in line:
+                m = re.search(r'=\s*"([^"]+)"', line)
+                if m:
+                    camera_make = m.group(1).strip()
+        return keywords, camera_make
     except Exception:
-        return []
+        return [], ""
 
 
 def _assign_topic(rel_path: str, tags: List[str], category: str, policy: Dict[str, Any]) -> str:
     rules = policy.get("topic_rules") or DEFAULT_TOPIC_RULES
     haystack = (rel_path + " " + " ".join(tags)).lower()
     for topic, keywords in rules.items():
-        if any(str(kw).lower() in haystack for kw in keywords):
-            return str(topic)
+        for kw in keywords:
+            pat = r"(?<![a-z0-9])" + re.escape(str(kw).lower()) + r"(?![a-z0-9])"
+            if re.search(pat, haystack):
+                return str(topic)
     fallback = {
         "images": "Photos-Unsorted",
         "audio_video": "Media",
@@ -297,7 +307,10 @@ def enrich_files(
                     file_sha = ""
             vlm_res = classify_image(full_path, file_sha, cache_dir, policy=cfg) if use_vlm else {"labels": [], "description": "", "nsfw_risk": False, "backend": "none"}
             tags.extend(vlm_res.get("labels") or [])
-            tags.extend(_mdls_keywords(full_path))
+            md_kw, camera_make = _mdls_metadata(full_path)
+            tags.extend(md_kw)
+            if camera_make:
+                item["camera_make"] = camera_make
             vlm_nsfw_risk = bool(vlm_res.get("nsfw_risk", False))
             vlm_desc = str(vlm_res.get("description") or "").strip()
             desc = ("Image (%s): %s" % (dim_str, vlm_desc)) if vlm_desc else ("Image (%s)" % dim_str)

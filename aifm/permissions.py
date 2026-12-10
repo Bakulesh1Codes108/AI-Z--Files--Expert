@@ -3,6 +3,7 @@
 import fnmatch
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -12,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from aifm.metadata import DEFAULT_TOPIC_RULES
 from aifm.nsfw_guard import assert_non_nsfw
+from aifm.scanner import sha256_file
 
 
 def default_policy() -> Dict[str, Any]:
@@ -64,8 +66,24 @@ def _matches_any(rel_path: str, globs: List[str]) -> bool:
     return any(fnmatch.fnmatch(rel_path, str(g)) for g in (globs or []))
 
 
+def _safe_segment(value: str, fallback: str = "Unsorted") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip()).strip("._")
+    if not cleaned or cleaned in (".", ".."):
+        return fallback
+    return cleaned
+
+
+def _resolve_within_root(resolved_root: Path, rel_path: str) -> Path:
+    candidate = (resolved_root / rel_path).resolve()
+    root_str = str(resolved_root)
+    cand_str = str(candidate)
+    if cand_str != root_str and not cand_str.startswith(root_str + os.sep):
+        raise ValueError("Refusing path outside target root: %s" % rel_path)
+    return candidate
+
+
 def _unique_dest(dest: Path) -> Path:
-    if not dest.exists():
+    if not os.path.lexists(str(dest)):
         return dest
     stem = dest.stem
     suffix = dest.suffix
@@ -73,7 +91,7 @@ def _unique_dest(dest: Path) -> Path:
     idx = 1
     while True:
         cand = parent / ("%s_%d%s" % (stem, idx, suffix))
-        if not cand.exists():
+        if not os.path.lexists(str(cand)):
             return cand
         idx += 1
 
@@ -136,9 +154,20 @@ def build_plan(
                 p for p in grp.get("paths", [])
                 if p in public_paths and not _matches_any(p, never_globs)
             )
+            if not candidates:
+                continue
+            canonical = candidates[0]
+            canonical_inode = public_paths[canonical].get("inode")
+            seen_inodes = {canonical_inode} if canonical_inode else set()
             for extra in candidates[1:]:
-                trash_sources.add(extra)
                 fobj = public_paths[extra]
+                extra_inode = fobj.get("inode")
+                # Never trash hard-linked siblings of the canonical copy or duplicate inodes.
+                if extra_inode and extra_inode in seen_inodes:
+                    continue
+                if extra_inode:
+                    seen_inodes.add(extra_inode)
+                trash_sources.add(extra)
                 actions.append({
                     "id": "act_trash_" + str(fobj["id"]),
                     "file_id": fobj["id"],
@@ -146,7 +175,7 @@ def build_plan(
                     "source": extra,
                     "dest": "~/.Trash/" + Path(extra).name,
                     "nsfw": False,
-                    "reason": "exact duplicate of %s" % candidates[0],
+                    "reason": "exact duplicate of %s" % canonical,
                     "status": "pending",
                 })
 
@@ -155,8 +184,8 @@ def build_plan(
         src = str(f["path"])
         if src in trash_sources or _matches_any(src, never_globs):
             continue
-        cat = str(f.get("category") or "unknown")
-        topic = str(f.get("topic") or "Unsorted").replace(" ", "_")
+        cat = _safe_segment(str(f.get("category") or "unknown"), fallback="unknown")
+        topic = _safe_segment(str(f.get("topic") or "Unsorted"), fallback="Unsorted")
         dest = "Organized/%s/%s/%s" % (cat, topic, Path(src).name)
         if src == dest:
             continue
@@ -243,7 +272,8 @@ def apply_plan(
             dest_abs = _unique_dest(base_trash / src_abs.name)
             dest_rel = str(dest_abs)
         else:
-            dest_abs = _unique_dest(resolved_root / str(act["dest"]))
+            safe_dest = _resolve_within_root(resolved_root, str(act["dest"]))
+            dest_abs = _unique_dest(safe_dest)
             dest_abs.parent.mkdir(parents=True, exist_ok=True)
             dest_rel = dest_abs.relative_to(resolved_root).as_posix()
 
@@ -303,14 +333,53 @@ def undo_last_apply(root: Path, aifm_dir: Path) -> List[Dict[str, Any]]:
 
     last_batch = history.pop()
     restored: List[Dict[str, Any]] = []
+    undone_action_ids = set()
+    undone_vault_map: Dict[str, str] = {}
+
     for mv in reversed(last_batch.get("moves") or []):
         dest_abs = Path(mv["dest_abs"]) if mv.get("dest_abs") else (resolved_root / mv["dest"])
         if not dest_abs.exists():
             continue
-        orig_abs = _unique_dest(resolved_root / str(mv["source"]))
+        safe_orig = _resolve_within_root(resolved_root, str(mv["source"]))
+        orig_abs = _unique_dest(safe_orig)
         orig_abs.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(dest_abs), str(orig_abs))
-        restored.append({"from": str(dest_abs), "to": orig_abs.relative_to(resolved_root).as_posix()})
+        orig_rel = orig_abs.relative_to(resolved_root).as_posix()
+        restored.append({"from": str(dest_abs), "to": orig_rel})
+        if mv.get("action_id"):
+            undone_action_ids.add(str(mv["action_id"]))
+        if mv.get("action") == "vault" and mv.get("file_id"):
+            undone_vault_map[str(mv["file_id"])] = orig_rel
+
+    if undone_action_ids:
+        plan_path = Path(aifm_dir) / "plan.json"
+        if plan_path.is_file():
+            try:
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                for act in plan.get("actions") or []:
+                    if str(act.get("id")) in undone_action_ids:
+                        act["status"] = "pending"
+                plan_path.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
+
+    if undone_vault_map:
+        vault_file = Path(aifm_dir) / "vault-nsfw" / "vault.json"
+        if vault_file.is_file():
+            try:
+                vdata = json.loads(vault_file.read_text(encoding="utf-8"))
+                for vrow in vdata.get("items") or []:
+                    fid = str(vrow.get("id"))
+                    if fid in undone_vault_map:
+                        vrow["in_vault"] = False
+                        vrow["path"] = undone_vault_map[fid]
+                vault_file.write_text(json.dumps(vdata, indent=2) + "\n", encoding="utf-8")
+                try:
+                    os.chmod(str(vault_file), 0o600)
+                except OSError:
+                    pass
+            except Exception:
+                pass
 
     hist_path.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
     return restored
@@ -335,14 +404,25 @@ def vault_restore(root: Path, aifm_dir: Path, file_id: str) -> str:
     if not target:
         raise KeyError("Vault item not found: %s" % file_id)
 
-    orig_rel = str(target.get("original_path") or Path(str(target["path"])).name)
-    cur_abs = resolved_root / str(target["path"])
+    raw_path = str(target["path"])
+    orig_rel = str(
+        target.get("original_path")
+        or (Path(raw_path).name if raw_path.startswith(".aifm/vault-nsfw/") else raw_path)
+    )
+    cur_abs = resolved_root / raw_path
     dest_rel = orig_rel
-    if cur_abs.exists():
+    if target.get("in_vault") and cur_abs.exists():
         dest_abs = _unique_dest(resolved_root / orig_rel)
         dest_abs.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(cur_abs), str(dest_abs))
         dest_rel = dest_abs.relative_to(resolved_root).as_posix()
+
+    file_sha = str(target.get("sha256") or "")
+    if not file_sha and (resolved_root / dest_rel).is_file():
+        try:
+            file_sha = sha256_file(resolved_root / dest_rel)
+        except OSError:
+            file_sha = ""
 
     vault_file.write_text(json.dumps({"items": remaining}, indent=2) + "\n", encoding="utf-8")
     try:
@@ -353,8 +433,8 @@ def vault_restore(root: Path, aifm_dir: Path, file_id: str) -> str:
     policy = load_policy(aifm_dir)
     allow = set(str(x) for x in (policy.get("allow_non_nsfw") or []))
     allow.add(dest_rel)
-    if target.get("sha256"):
-        allow.add(str(target["sha256"]))
+    if file_sha:
+        allow.add(file_sha)
     policy["allow_non_nsfw"] = sorted(allow)
     save_policy(aifm_dir, policy)
     return dest_rel

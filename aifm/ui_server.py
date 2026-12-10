@@ -3,6 +3,7 @@
 import hmac
 import json
 import secrets
+import shlex
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +20,7 @@ from aifm.permissions import (
     load_policy,
     manage_lookup,
     manage_user_note,
+    run_ai_cli,
     save_policy,
     undo_last_apply,
 )
@@ -33,14 +35,17 @@ class CanvasController:
     def __init__(self, target_dir: Path) -> None:
         self.root = Path(target_dir).resolve()
         self.aifm_dir = self.root / ".aifm"
-        self.lock = threading.Lock()
+        self.op_lock = threading.Lock()
+        self.state_lock = threading.Lock()
         self.stop_event = threading.Event()
+        self.pause_event = threading.Event()
         self.pipeline_state = "idle"
         self.current_stage = "intake"
         self.last_scan: Dict[str, Any] = {}
         self.public_files = []
         self.vault_count = 0
         self.last_graph: Dict[str, Any] = {}
+        self.ai_last_run: Dict[str, Any] = {}
 
     def _load_notes(self) -> Dict[str, Any]:
         notes_file = self.aifm_dir / "user_notes.json"
@@ -53,17 +58,20 @@ class CanvasController:
         return {}
 
     def run_scan(self, use_vlm: bool = True, dedupe: bool = False) -> Dict[str, Any]:
-        with self.lock:
-            self.stop_event.clear()
-            self.pipeline_state = "running"
-            self.current_stage = "scan"
-            policy = load_policy(self.aifm_dir)
-            scan = scan_directory(self.root)
-            if self.stop_event.is_set():
-                self.pipeline_state = "stopped"
-                return self.get_state_unlocked()
+        with self.op_lock:
+            with self.state_lock:
+                self.stop_event.clear()
+                self.pause_event.clear()
+                self.pipeline_state = "running"
+                self.current_stage = "scan"
+                policy = load_policy(self.aifm_dir)
 
-            self.current_stage = "local_filter"
+            scan = scan_directory(self.root)
+            if self.stop_event.is_set() or self.pause_event.is_set():
+                return self.get_state()
+
+            with self.state_lock:
+                self.current_stage = "local_filter"
             enriched = enrich_files(
                 scan["files"],
                 self.root,
@@ -71,12 +79,13 @@ class CanvasController:
                 user_notes=self._load_notes(),
                 use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
             )
-            self.current_stage = "vault"
-            public, vaulted = apply_nsfw_guard(enriched, self.aifm_dir, policy=policy)
-            self.public_files = public
-            self.vault_count = len(vaulted)
-            self.last_scan = scan
-            self.last_graph = build_graph(
+            if self.stop_event.is_set() or self.pause_event.is_set():
+                return self.get_state()
+
+            with self.state_lock:
+                self.current_stage = "vault"
+            public, vaulted = apply_nsfw_guard(enriched, self.aifm_dir, policy=policy, root=self.root)
+            graph = build_graph(
                 public,
                 scan.get("duplicates") or [],
                 scan.get("hard_links") or [],
@@ -84,35 +93,78 @@ class CanvasController:
             )
             write_graph_and_memory(scan, public, len(vaulted), self.root)
             build_plan(public, vaulted, scan.get("duplicates") or [], policy, self.aifm_dir, dedupe=dedupe)
-            self.current_stage = "ai_guide" if not policy.get("skip_stage4") else "shift"
-            self.pipeline_state = "paused" if self.current_stage == "ai_guide" else "ready"
-            return self.get_state_unlocked()
+            (self.aifm_dir / "public_inventory.json").write_text(
+                json.dumps({"files": public}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+            with self.state_lock:
+                self.public_files = public
+                self.vault_count = len(vaulted)
+                self.last_scan = scan
+                self.last_graph = graph
+                self.current_stage = "ai_guide" if not policy.get("skip_stage4") else "shift"
+                self.pipeline_state = "paused" if self.current_stage == "ai_guide" else "ready"
+                return self.get_state_unlocked()
+
+    def run_ai_stage(self) -> Dict[str, Any]:
+        with self.op_lock:
+            with self.state_lock:
+                policy = load_policy(self.aifm_dir)
+                if policy.get("skip_stage4"):
+                    self.current_stage = "shift"
+                    self.pipeline_state = "ready"
+                    return self.get_state_unlocked()
+                raw_cmd = policy.get("ai_cli_cmd") or []
+                cmd = shlex.split(raw_cmd) if isinstance(raw_cmd, str) else [str(x) for x in raw_cmd]
+                self.stop_event.clear()
+                self.pause_event.clear()
+                self.pipeline_state = "running"
+                self.current_stage = "ai_guide"
+
+            res = run_ai_cli(cmd, cwd=self.root, stop_event=self.stop_event)
+            with self.state_lock:
+                self.ai_last_run = {
+                    "cancelled": bool(res.get("cancelled")),
+                    "returncode": res.get("returncode"),
+                    "stderr": res.get("stderr", "")[:400],
+                }
+                if res.get("cancelled") or self.stop_event.is_set():
+                    self.pipeline_state = "stopped"
+                else:
+                    self.current_stage = "shift"
+                    self.pipeline_state = "ready"
+                return self.get_state_unlocked()
 
     def step(self) -> Dict[str, Any]:
-        with self.lock:
-            if not self.last_scan:
-                pass
-            else:
-                idx = STAGE_ORDER.index(self.current_stage) if self.current_stage in STAGE_ORDER else 0
-                nxt = STAGE_ORDER[min(idx + 1, len(STAGE_ORDER) - 1)]
-                self.current_stage = nxt
-                self.pipeline_state = "ready" if nxt == "shift" else "paused"
-                return self.get_state_unlocked()
-        return self.run_scan(use_vlm=True)
+        with self.state_lock:
+            has_scan = bool(self.last_scan)
+            cur = self.current_stage
+        if not has_scan:
+            return self.run_scan(use_vlm=True)
+        if cur == "ai_guide":
+            return self.run_ai_stage()
+        with self.state_lock:
+            idx = STAGE_ORDER.index(self.current_stage) if self.current_stage in STAGE_ORDER else 0
+            nxt = STAGE_ORDER[min(idx + 1, len(STAGE_ORDER) - 1)]
+            self.current_stage = nxt
+            self.pipeline_state = "ready" if nxt == "shift" else "paused"
+            return self.get_state_unlocked()
 
     def pause(self) -> Dict[str, Any]:
-        with self.lock:
+        with self.state_lock:
+            self.pause_event.set()
             self.pipeline_state = "paused"
             return self.get_state_unlocked()
 
     def stop(self) -> Dict[str, Any]:
-        with self.lock:
+        with self.state_lock:
             self.stop_event.set()
             self.pipeline_state = "stopped"
             return self.get_state_unlocked()
 
     def get_state(self) -> Dict[str, Any]:
-        with self.lock:
+        with self.state_lock:
             return self.get_state_unlocked()
 
     def get_state_unlocked(self) -> Dict[str, Any]:
@@ -134,6 +186,7 @@ class CanvasController:
             "plan": plan_actions,
             "lookup_queue": lookup_items,
             "vault_locked_count": self.vault_count,
+            "ai_last_run": self.ai_last_run,
         }
         return sanitize_for_ui(raw_payload)
 
@@ -213,7 +266,9 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
             try:
                 body = self._read_json()
                 if path == "/api/scan":
-                    self._send_json(200, controller.run_scan(use_vlm=body.get("use_vlm", True)))
+                    self._send_json(200, controller.run_scan(use_vlm=body.get("use_vlm", True), dedupe=bool(body.get("dedupe", False))))
+                elif path == "/api/run-ai":
+                    self._send_json(200, controller.run_ai_stage())
                 elif path == "/api/step":
                     self._send_json(200, controller.step())
                 elif path == "/api/pause":

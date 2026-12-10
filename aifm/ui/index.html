@@ -326,18 +326,24 @@ function renderPane() {
   const pane = document.getElementById('pane-content');
   if (currentTab === 'inspector') {
     const p = appState.policy || {};
+    const aiCmdStr = Array.isArray(p.ai_cli_cmd) ? p.ai_cli_cmd.join(' ') : (p.ai_cli_cmd || '');
     pane.innerHTML =
       '<div class="item-card"><div class="item-title">Selected Node: ' + selectedNode + '</div>' +
       '<div class="item-meta">User rules always override AI suggestions.</div></div>' +
       '<label><input type="checkbox" id="cfg-vlm" ' + (p.vlm_enabled !== false ? 'checked' : '') + '> Enable local Vision/VLM (Apple Vision / loopback Ollama)</label>' +
       '<label><input type="checkbox" id="cfg-skip4" ' + (p.skip_stage4 ? 'checked' : '') + '> Skip Stage 4 (AI Guide)</label>' +
+      '<label>Stage 4 Local AI CLI Command (optional, cancellable via Stop)</label>' +
+      '<input type="text" id="cfg-aicli" value="' + esc(aiCmdStr) + '">' +
       '<label>Never-Touch Globs (comma separated)</label>' +
       '<input type="text" id="cfg-never" value="' + esc((p.never_touch_globs || []).join(', ')) + '">' +
       '<label>Always-Vault NSFW Globs (comma separated)</label>' +
       '<input type="text" id="cfg-vault" value="' + esc((p.always_vault_globs || []).join(', ')) + '">' +
       '<label>Topic Rules (JSON)</label>' +
       '<textarea id="cfg-topics">' + esc(JSON.stringify(p.topic_rules || {}, null, 2)) + '</textarea>' +
-      '<div class="row-actions"><button class="primary" onclick="saveNodeConfig()">Save Node Config</button></div>';
+      '<div class="row-actions">' +
+      '<button class="primary" onclick="saveNodeConfig()">Save Node Config</button>' +
+      '<button onclick="apiAction(\'/api/run-ai\', {})">Run Stage 4 AI</button>' +
+      '</div>';
   } else if (currentTab === 'files') {
     let html = '<div class="item-meta">NSFW items are hidden at the API boundary. No raw photo pixels are served.</div>';
     (appState.files || []).forEach(f => {
@@ -357,6 +363,19 @@ function renderPane() {
       '<select id="goal-select"><option value="documentary">Documentary</option><option value="course">Course</option><option value="report">Report</option></select>' +
       '<button class="primary" onclick="runGoal()">Build Blueprint</button>' +
       '</div></div>';
+    if ((appState.lookup_queue || []).length > 0) {
+      html += '<div class="item-meta" style="margin:6px 0">Non-NSFW Lookup Approval Queue:</div>';
+      (appState.lookup_queue || []).forEach(q => {
+        html += '<div class="item-card"><div class="item-title">' + esc(q.path) + '</div>' +
+          '<div class="item-meta">status: ' + esc(q.status) + ' • ' + esc(q.reason) + '</div>' +
+          (q.summary ? '<div>' + esc(q.summary) + '</div>' : '') +
+          '<div class="row-actions">' +
+          '<button onclick="apiAction(\'/api/lookup\', {action:\'approve\', file_id:\'' + esc(q.id) + '\'})">Approve</button>' +
+          '<button class="danger" onclick="apiAction(\'/api/lookup\', {action:\'deny\', file_id:\'' + esc(q.id) + '\'})">Deny</button>' +
+          '<button onclick="recordLookup(\'' + esc(q.id) + '\')">Record</button>' +
+          '</div></div>';
+      });
+    }
     (appState.plan || []).forEach(a => {
       const checked = selectedPlanIds.has(a.id) ? 'checked' : '';
       html += '<div class="item-card"><label style="margin:0;color:var(--text)">' +
@@ -384,13 +403,22 @@ async function saveNodeConfig() {
   try { topics = JSON.parse(document.getElementById('cfg-topics').value); }
   catch (e) { alert('Invalid Topic Rules JSON'); return; }
   const splitCsv = (v) => v.split(',').map(s => s.trim()).filter(Boolean);
+  const aiRaw = (document.getElementById('cfg-aicli').value || '').trim();
+  const aiCmd = aiRaw ? aiRaw.split(/\s+/) : [];
   await apiAction('/api/node-config', {
     vlm_enabled: document.getElementById('cfg-vlm').checked,
     skip_stage4: document.getElementById('cfg-skip4').checked,
+    ai_cli_cmd: aiCmd,
     never_touch_globs: splitCsv(document.getElementById('cfg-never').value),
     always_vault_globs: splitCsv(document.getElementById('cfg-vault').value),
     topic_rules: topics
   });
+}
+
+async function recordLookup(fileId) {
+  const summary = prompt('Enter lookup summary for this approved non-NSFW file:');
+  if (summary === null) return;
+  await apiAction('/api/lookup', { action: 'record', file_id: fileId, summary: summary });
 }
 
 async function promptNote(fileId, source) {

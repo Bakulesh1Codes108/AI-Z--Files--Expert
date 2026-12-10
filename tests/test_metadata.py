@@ -135,6 +135,18 @@ class TestMetadata(unittest.TestCase):
             self.assertTrue(enriched_no_note["IMG_1234.jpg"]["needs_ai_review"])
             self.assertFalse(enriched_no_note["IMG_1234.jpg"]["needs_lookup"])
 
+    def test_mdls_camera_make_apple_does_not_misclassify_generic_photo_as_code(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "IMG_1234.jpg").write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF")
+            scan = scan_directory(root)
+            with mock.patch("aifm.metadata._mdls_metadata", return_value=([], "Apple")):
+                enriched = enrich_files(scan["files"], root, {}, user_notes={}, use_vlm=False)
+            self.assertEqual(enriched[0]["topic"], "Photos-Unsorted")
+            self.assertTrue(enriched[0]["needs_ai_review"])
+            self.assertEqual(enriched[0]["camera_make"], "Apple")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -113,14 +113,20 @@ def build_graph(
                 if target_id and target_id != fid:
                     edges.append({"source": fid, "target": target_id, "type": "references"})
 
+    filtered_hard_links = []
+    for hl in hard_links:
+        pub_hl_paths = [p for p in hl.get("paths", []) if p in path_to_id]
+        if pub_hl_paths:
+            filtered_hard_links.append({
+                "inode": hl.get("inode", ""),
+                "paths": pub_hl_paths,
+            })
+
     return {
         "directed": True,
         "nodes": nodes,
         "edges": edges,
-        "hard_links": [
-            hl for hl in hard_links
-            if any(p in path_to_id for p in hl.get("paths", []))
-        ],
+        "hard_links": filtered_hard_links,
     }
 
 

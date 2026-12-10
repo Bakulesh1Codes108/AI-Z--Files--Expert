@@ -58,6 +58,21 @@ class TestPermissions(unittest.TestCase):
             self.assertEqual(len(trash_actions), 1)
             self.assertEqual(trash_actions[0]["source"], "copy_a.txt")
 
+    def test_dedupe_keeps_hard_linked_canonical_inode_intact_and_trashes_only_extra_inode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aifm_dir = root / ".aifm"
+            policy = load_policy(aifm_dir)
+            public = [
+                {"id": "f_1", "path": "AGENTS.md", "inode": "1:100", "category": "docs", "topic": "Documents", "nsfw": False},
+                {"id": "f_2", "path": "CLAUDE.md", "inode": "1:100", "category": "docs", "topic": "Documents", "nsfw": False},
+                {"id": "f_3", "path": "COPY.md", "inode": "1:200", "category": "docs", "topic": "Documents", "nsfw": False},
+            ]
+            dupes = [{"sha256": "abc", "size": 50, "paths": ["AGENTS.md", "CLAUDE.md", "COPY.md"]}]
+            plan = build_plan(public, [], duplicates=dupes, policy=policy, aifm_dir=aifm_dir, dedupe=True)
+            trash_sources = [a["source"] for a in plan["actions"] if a["action"] == "trash"]
+            self.assertEqual(trash_sources, ["COPY.md"])
+
     def test_apply_handles_collisions_safely_and_undo_restores_all_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -117,6 +132,27 @@ class TestPermissions(unittest.TestCase):
             self.assertIn("beach.jpg", pol["allow_non_nsfw"])
             self.assertIn("sha_beach", pol["allow_non_nsfw"])
 
+    def test_vault_restore_preserves_subdirectory_pre_apply_and_allowlists_sha256(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aifm_dir = root / ".aifm"
+            sub = root / "sub"
+            sub.mkdir()
+            f = sub / "nsfw_beach.jpg"
+            f.write_bytes(b"false-positive-bytes")
+            from aifm.nsfw_guard import apply_nsfw_guard
+            apply_nsfw_guard(
+                [{"id": "f_sub", "path": "sub/nsfw_beach.jpg", "tags": [], "size": 20}],
+                aifm_dir,
+                {},
+                root=root,
+            )
+            restored = vault_restore(root, aifm_dir, "f_sub")
+            self.assertEqual(restored, "sub/nsfw_beach.jpg")
+            pol = load_policy(aifm_dir)
+            self.assertIn("sub/nsfw_beach.jpg", pol["allow_non_nsfw"])
+            self.assertTrue(any(len(x) == 64 for x in pol["allow_non_nsfw"]))
+
     def test_lookup_blocks_nsfw_and_records_non_nsfw_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
             aifm_dir = Path(tmp) / ".aifm"
@@ -172,6 +208,54 @@ class TestPermissions(unittest.TestCase):
             )
             timer.cancel()
             self.assertTrue(res["cancelled"])
+
+    def test_undo_resets_plan_and_vault_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aifm_dir = root / ".aifm"
+            (root / "nsfw_pic.jpg").write_bytes(b"priv")
+            from aifm.nsfw_guard import apply_nsfw_guard
+            public, vaulted = apply_nsfw_guard(
+                [{"id": "f_v", "path": "nsfw_pic.jpg", "tags": [], "size": 4}],
+                aifm_dir,
+                {},
+                root=root,
+            )
+            policy = load_policy(aifm_dir)
+            plan = build_plan(public, vaulted, [], policy=policy, aifm_dir=aifm_dir)
+            apply_plan(root, aifm_dir, approve_all=True)
+            undo_last_apply(root, aifm_dir)
+
+            plan_after = json.loads((aifm_dir / "plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(plan_after["actions"][0]["status"], "pending")
+            vault_after = json.loads((aifm_dir / "vault-nsfw" / "vault.json").read_text(encoding="utf-8"))
+            self.assertFalse(vault_after["items"][0]["in_vault"])
+            self.assertEqual(vault_after["items"][0]["path"], "nsfw_pic.jpg")
+
+    def test_rejects_destination_path_traversal_before_moving(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            aifm_dir = root / ".aifm"
+            (root / "safe.txt").write_text("hi", encoding="utf-8")
+            (aifm_dir).mkdir()
+            (aifm_dir / "plan.json").write_text(
+                json.dumps({
+                    "actions": [{
+                        "id": "act_bad",
+                        "file_id": "f_1",
+                        "action": "organize",
+                        "source": "safe.txt",
+                        "dest": "../../escaped.txt",
+                        "nsfw": False,
+                        "status": "pending",
+                    }]
+                }),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                apply_plan(root, aifm_dir, approve_ids=["act_bad"])
+            self.assertTrue((root / "safe.txt").is_file())
+            self.assertFalse((root.parent.parent / "escaped.txt").exists())
 
 
 if __name__ == "__main__":

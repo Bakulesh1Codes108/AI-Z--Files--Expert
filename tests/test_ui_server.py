@@ -1,6 +1,8 @@
 import json
+import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -93,6 +95,71 @@ class TestUiServer(unittest.TestCase):
 
                 # Files were NOT moved on disk
                 self.assertTrue((root / "notes.md").is_file())
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_stop_cancels_active_stage4_ai_cli_immediately_without_deadlock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "notes.md").write_text("# Doc\n", encoding="utf-8")
+            server, token = create_ui_server(root, port=0)
+            host, port = server.server_address
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                base = "http://%s:%d" % (host, port)
+                with _req(
+                    base + "/api/node-config?key=" + token,
+                    method="POST",
+                    body={"ai_cli_cmd": [sys.executable, "-c", "import time; time.sleep(10)"]},
+                ) as resp:
+                    self.assertEqual(resp.status, 200)
+
+                ai_result = {}
+                def run_stage4():
+                    with _req(base + "/api/run-ai?key=" + token, method="POST", body={}) as r:
+                        ai_result["data"] = json.loads(r.read().decode("utf-8"))
+
+                bg = threading.Thread(target=run_stage4, daemon=True)
+                bg.start()
+                time.sleep(0.15)
+
+                t0 = time.monotonic()
+                with _req(base + "/api/stop?key=" + token, method="POST", body={}) as resp:
+                    stop_data = json.loads(resp.read().decode("utf-8"))
+                elapsed = time.monotonic() - t0
+                bg.join(timeout=3.0)
+
+                self.assertLess(elapsed, 1.0)
+                self.assertEqual(stop_data["pipeline_state"], "stopped")
+                self.assertTrue(ai_result["data"]["ai_last_run"]["cancelled"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_html_includes_ai_cli_cmd_and_lookup_queue_controls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "mystery.xyz").write_bytes(b"\x01\x02\x03\x04")
+            server, token = create_ui_server(root, port=0)
+            host, port = server.server_address
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                base = "http://%s:%d" % (host, port)
+                with _req(base + "/?key=" + token) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("cfg-aicli", html)
+                self.assertIn("/api/lookup", html)
+                self.assertIn("/api/run-ai", html)
+
+                with _req(base + "/api/scan?key=" + token, method="POST", body={"use_vlm": False}) as resp:
+                    state = json.loads(resp.read().decode("utf-8"))
+                fid = state["lookup_queue"][0]["id"]
+                with _req(base + "/api/lookup?key=" + token, method="POST", body={"action": "approve", "file_id": fid}) as resp:
+                    st2 = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(st2["lookup_queue"][0]["status"], "approved")
             finally:
                 server.shutdown()
                 server.server_close()

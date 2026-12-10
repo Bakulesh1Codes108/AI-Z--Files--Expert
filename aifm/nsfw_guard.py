@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from aifm.scanner import sha256_file
+
 DEFAULT_NSFW_KEYWORDS = (
     "nsfw",
     "xxx",
@@ -52,38 +54,69 @@ def apply_nsfw_guard(
     files: List[Dict[str, Any]],
     aifm_dir: Path,
     policy: Optional[Dict[str, Any]] = None,
+    root: Optional[Path] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Split enriched files into public vs vaulted lists and persist 0600 vault.json."""
-    vault_dir = Path(aifm_dir) / "vault-nsfw"
+    """Split enriched files into public vs vaulted lists and preserve in_vault records."""
+    aifm_path = Path(aifm_dir)
+    vault_dir = aifm_path / "vault-nsfw"
     vault_dir.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(str(vault_dir), 0o700)
     except OSError:
         pass
 
+    vault_file = vault_dir / "vault.json"
+    preserved: List[Dict[str, Any]] = []
+    preserved_ids = set()
+    base_root = Path(root).resolve() if root else aifm_path.parent.resolve()
+    if vault_file.is_file():
+        try:
+            old_items = json.loads(vault_file.read_text(encoding="utf-8")).get("items") or []
+            for row in old_items:
+                if not isinstance(row, dict) or not row.get("in_vault"):
+                    continue
+                rel = str(row.get("path") or "")
+                cand = base_root / rel if rel else (vault_dir / Path(rel).name)
+                if cand.is_file():
+                    rec = dict(row)
+                    rec["nsfw"] = True
+                    preserved.append(rec)
+                    preserved_ids.add(str(rec.get("id")))
+        except Exception:
+            pass
+
     public: List[Dict[str, Any]] = []
-    vaulted: List[Dict[str, Any]] = []
+    vaulted: List[Dict[str, Any]] = list(preserved)
     for base in files:
         item = dict(base)
         flagged = classify_nsfw(item, policy)
         item["nsfw"] = flagged
         if flagged:
-            vaulted.append(item)
+            if not item.get("sha256") and root is not None:
+                try:
+                    item["sha256"] = sha256_file(base_root / str(item["path"]))
+                except OSError:
+                    pass
+            item.setdefault("original_path", item["path"])
+            if item["id"] not in preserved_ids:
+                vaulted.append(item)
         else:
             public.append(item)
 
-    vault_file = vault_dir / "vault.json"
-    vault_records = [
-        {
-            "id": v["id"],
-            "path": v["path"],
-            "size": v.get("size", 0),
-            "sha256": v.get("sha256", ""),
-            "in_vault": str(v.get("path", "")).startswith(".aifm/vault-nsfw/"),
-            "reason": "local_nsfw_guard",
-        }
-        for v in vaulted
-    ]
+    vault_records = []
+    for v in vaulted:
+        if v.get("in_vault"):
+            vault_records.append({k: val for k, val in v.items() if k != "nsfw"})
+        else:
+            vault_records.append({
+                "id": v["id"],
+                "path": v["path"],
+                "original_path": v.get("original_path") or v["path"],
+                "size": v.get("size", 0),
+                "sha256": v.get("sha256", ""),
+                "in_vault": str(v.get("path", "")).startswith(".aifm/vault-nsfw/"),
+                "reason": "local_nsfw_guard",
+            })
     vault_file.write_text(json.dumps({"items": vault_records}, indent=2) + "\n", encoding="utf-8")
     try:
         os.chmod(str(vault_file), 0o600)

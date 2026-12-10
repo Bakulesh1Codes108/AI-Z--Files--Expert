@@ -110,6 +110,12 @@ def detect_magic_category(path: Path) -> Tuple[str, str]:
             # Keep Office OpenXML extensions (.docx/.xlsx/.pptx) as docs even though ZIP-packed.
             if tag == "zip_magic" and path.suffix.lower() in (".docx", ".xlsx", ".pptx"):
                 return "docs", "openxml_zip_magic"
+            # HEIC/HEIF/AVIF use ISO BMFF ftyp container just like MP4/MOV.
+            if tag == "mp4_mov_magic" and (
+                path.suffix.lower() in (".heic", ".heif", ".avif")
+                or head[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"avif")
+            ):
+                return "images", "heic_magic"
             return category, tag
 
     ext_cat = EXT_CATEGORIES.get(path.suffix.lower())

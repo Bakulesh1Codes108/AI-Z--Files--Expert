@@ -52,6 +52,15 @@ class TestGraph(unittest.TestCase):
             loaded = json.loads(graph_path.read_text(encoding="utf-8"))
             self.assertEqual(len([n for n in loaded["nodes"] if n["type"] == "file"]), 1)
 
+    def test_graph_filters_hard_linked_nsfw_sibling_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "public.md").write_text("# Safe\n", encoding="utf-8")
+            safe = {"id": "f_1", "path": "public.md", "category": "docs", "topic": "Documents", "nsfw": False}
+            hard_links = [{"inode": "1:99", "paths": ["nsfw_sibling.md", "public.md"]}]
+            graph = build_graph([safe], [], hard_links, root)
+            self.assertEqual(graph["hard_links"], [{"inode": "1:99", "paths": ["public.md"]}])
+
 
 if __name__ == "__main__":
     unittest.main()

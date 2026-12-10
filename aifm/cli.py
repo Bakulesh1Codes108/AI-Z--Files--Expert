@@ -47,7 +47,7 @@ def _run_full_scan(target: Path, use_vlm: bool = True, dedupe: bool = False) -> 
         user_notes=_load_notes(aifm_dir),
         use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
     )
-    public, vaulted = apply_nsfw_guard(enriched, aifm_dir, policy=policy)
+    public, vaulted = apply_nsfw_guard(enriched, aifm_dir, policy=policy, root=root)
     graph = build_graph(public, scan.get("duplicates") or [], scan.get("hard_links") or [], root)
     write_graph_and_memory(scan, public, len(vaulted), root)
     plan = build_plan(public, vaulted, scan.get("duplicates") or [], policy, aifm_dir, dedupe=dedupe)
