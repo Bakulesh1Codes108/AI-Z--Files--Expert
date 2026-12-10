@@ -3,6 +3,7 @@
 import base64
 import hmac
 import json
+import re
 import secrets
 import shlex
 import threading
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Tuple
 
 from aifm.blueprint import generate_blueprint
-from aifm.context_pack import build_context_pack
+from aifm.context_pack import build_context_pack, estimate_tokens
 from aifm.feedback import load_learned_rules, record_correction
 from aifm.graph import build_graph, write_graph_and_memory
 from aifm.metadata import enrich_files
@@ -33,7 +34,14 @@ from aifm.scanner import scan_directory
 VALID_THEMES = frozenset({
     "scifi", "robotic", "natural", "oceanic",
     "beachy", "meditative", "creative", "river",
+    "blockchain", "cryptograph",
+    "gmail_light", "gmail_dark", "gmail_soft",
+    "custom",
 })
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_VALID_PATTERNS = frozenset({"dots", "hex", "grid", "waves", "clean"})
+_VALID_GLASS = frozenset({"liquid", "neu", "flat"})
+_VALID_ARROWS = frozenset({"liquid", "pulse", "solid"})
 
 STAGE_ORDER = ("intake", "scan", "vault", "local_filter", "ai_guide", "shift")
 
@@ -55,6 +63,38 @@ class CanvasController:
         self.vault_count = 0
         self.last_graph: Dict[str, Any] = {}
         self.ai_last_run: Dict[str, Any] = {}
+        self.context_stats: Dict[str, Any] = {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}
+        self._hydrate_from_disk()
+
+    def _hydrate_from_disk(self) -> None:
+        pub_file = self.aifm_dir / "public_inventory.json"
+        if pub_file.is_file():
+            try:
+                loaded = json.loads(pub_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict) and isinstance(loaded.get("files"), list):
+                    self.public_files = loaded["files"]
+            except Exception:
+                pass
+        vf = self.aifm_dir / "vault-nsfw" / "vault.json"
+        if vf.is_file():
+            try:
+                vdata = json.loads(vf.read_text(encoding="utf-8"))
+                self.vault_count = len(vdata.get("items") or [])
+            except Exception:
+                pass
+        ctx_md = self.aifm_dir / "AI_CONTEXT.md"
+        if ctx_md.is_file() and self.public_files:
+            try:
+                raw_tok = estimate_tokens(json.dumps(self.public_files))
+                compact_tok = estimate_tokens(ctx_md.read_text(encoding="utf-8"))
+                savings = round((1.0 - (compact_tok / max(raw_tok, 1))) * 100.0, 1) if raw_tok else 0.0
+                self.context_stats = {
+                    "raw_tokens": raw_tok,
+                    "compact_tokens": compact_tok,
+                    "savings_pct": max(0.0, savings),
+                }
+            except Exception:
+                pass
 
     def _load_notes(self) -> Dict[str, Any]:
         notes_file = self.aifm_dir / "user_notes.json"
@@ -304,6 +344,22 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                         if theme_val not in VALID_THEMES:
                             raise ValueError("Unsupported theme: %s" % theme_val)
                         policy["ui_theme"] = theme_val
+                    if "custom_theme" in body and isinstance(body["custom_theme"], dict):
+                        cur_custom = dict(policy.get("custom_theme") or {})
+                        incoming = body["custom_theme"]
+                        for ck in ("bg", "panel", "card", "accent"):
+                            if ck in incoming:
+                                val = str(incoming[ck]).strip()
+                                if not _HEX_COLOR_RE.match(val):
+                                    raise ValueError("Invalid hex color for %s: %s" % (ck, val))
+                                cur_custom[ck] = val
+                        if "pattern" in incoming and str(incoming["pattern"]) in _VALID_PATTERNS:
+                            cur_custom["pattern"] = str(incoming["pattern"])
+                        if "glass" in incoming and str(incoming["glass"]) in _VALID_GLASS:
+                            cur_custom["glass"] = str(incoming["glass"])
+                        if "arrow_style" in incoming and str(incoming["arrow_style"]) in _VALID_ARROWS:
+                            cur_custom["arrow_style"] = str(incoming["arrow_style"])
+                        policy["custom_theme"] = cur_custom
                     save_policy(controller.aifm_dir, policy)
                     self._send_json(200, controller.get_state())
                 elif path == "/api/drop":

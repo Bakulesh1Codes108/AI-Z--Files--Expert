@@ -1,50 +1,115 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="scifi">
+<html lang="en" data-theme="scifi" data-glass="liquid" data-pattern="dots" data-arrows="liquid">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI-Z Files Expert — Local Workflow Canvas</title>
 <style>
   :root, [data-theme="scifi"] {
-    --bg: #070b14; --panel: #0d1424; --card: #131d33; --border: #1e3a5f;
-    --text: #e2f1ff; --muted: #7aa2c4; --accent: #00e5ff; --green: #22e58b;
-    --amber: #ffb020; --red: #ff5c7a; --grid: #152542; --glow: rgba(0, 229, 255, 0.25);
+    --bg: #070b14; --panel: rgba(13, 20, 36, 0.82); --card: rgba(19, 29, 51, 0.78);
+    --border: rgba(56, 189, 248, 0.28); --text: #e2f1ff; --muted: #84accf;
+    --accent: #00e5ff; --accent-2: #38bdf8; --green: #22e58b; --amber: #ffb020;
+    --red: #ff5c7a; --grid: rgba(56, 189, 248, 0.16); --glow: rgba(0, 229, 255, 0.34);
+    --sh-dark: rgba(2, 5, 12, 0.72); --sh-light: rgba(110, 210, 255, 0.09); --spec: rgba(255, 255, 255, 0.12);
+    --groove: rgba(4, 10, 22, 0.85); --on-accent: #071018;
   }
   [data-theme="robotic"] {
-    --bg: #121316; --panel: #1b1d22; --card: #24272e; --border: #3e434d;
-    --text: #eceff4; --muted: #9aa2ad; --accent: #f59e0b; --green: #4ade80;
-    --amber: #fbbf24; --red: #ef4444; --grid: #2a2d34; --glow: rgba(245, 158, 11, 0.25);
+    --bg: #121317; --panel: rgba(27, 29, 34, 0.86); --card: rgba(38, 41, 48, 0.82);
+    --border: rgba(245, 158, 11, 0.3); --text: #eceff4; --muted: #9aa2ad;
+    --accent: #f59e0b; --accent-2: #fbbf24; --green: #4ade80; --amber: #fbbf24;
+    --red: #ef4444; --grid: rgba(245, 158, 11, 0.14); --glow: rgba(245, 158, 11, 0.3);
+    --sh-dark: rgba(5, 6, 8, 0.78); --sh-light: rgba(255, 255, 255, 0.06); --spec: rgba(255, 255, 255, 0.1);
+    --groove: rgba(10, 11, 14, 0.9);
+  }
+  [data-theme="blockchain"] {
+    --bg: #080a0f; --panel: rgba(16, 19, 28, 0.86); --card: rgba(24, 29, 43, 0.84);
+    --border: rgba(247, 147, 26, 0.36); --text: #fef3c7; --muted: #d4b072;
+    --accent: #f7931a; --accent-2: #fbbf24; --green: #34d399; --amber: #f59e0b;
+    --red: #fb7185; --grid: rgba(247, 147, 26, 0.16); --glow: rgba(247, 147, 26, 0.36);
+    --sh-dark: rgba(2, 3, 6, 0.82); --sh-light: rgba(251, 191, 36, 0.1); --spec: rgba(255, 215, 130, 0.14);
+    --groove: rgba(8, 10, 15, 0.92);
+  }
+  [data-theme="cryptograph"] {
+    --bg: #040d0a; --panel: rgba(7, 22, 17, 0.86); --card: rgba(11, 32, 24, 0.84);
+    --border: rgba(16, 185, 129, 0.38); --text: #dcfce7; --muted: #6ee7b7;
+    --accent: #10b981; --accent-2: #2dd4bf; --green: #34d399; --amber: #facc15;
+    --red: #fb7185; --grid: rgba(16, 185, 129, 0.18); --glow: rgba(16, 185, 129, 0.38);
+    --sh-dark: rgba(1, 6, 4, 0.85); --sh-light: rgba(45, 212, 191, 0.1); --spec: rgba(110, 231, 183, 0.14);
+    --groove: rgba(2, 10, 7, 0.92);
+  }
+  [data-theme="gmail_light"] {
+    --bg: #f6f8fc; --panel: rgba(255, 255, 255, 0.88); --card: rgba(255, 255, 255, 0.95);
+    --border: rgba(11, 87, 208, 0.18); --text: #1f1f1f; --muted: #5f6368;
+    --accent: #0b57d0; --accent-2: #1a73e8; --green: #137333; --amber: #b06000;
+    --red: #c5221f; --grid: rgba(26, 115, 232, 0.1); --glow: rgba(26, 115, 232, 0.2);
+    --sh-dark: rgba(60, 64, 67, 0.16); --sh-light: rgba(255, 255, 255, 0.96); --spec: rgba(255, 255, 255, 0.8);
+    --groove: rgba(211, 227, 253, 0.9); --on-accent: #ffffff;
+  }
+  [data-theme="gmail_dark"] {
+    --bg: #1b1c1e; --panel: rgba(34, 36, 40, 0.88); --card: rgba(45, 47, 52, 0.86);
+    --border: rgba(138, 180, 248, 0.24); --text: #e8eaed; --muted: #9aa0a6;
+    --accent: #8ab4f8; --accent-2: #669df6; --green: #81c995; --amber: #fdd663;
+    --red: #f28b82; --grid: rgba(138, 180, 248, 0.12); --glow: rgba(138, 180, 248, 0.25);
+    --sh-dark: rgba(10, 10, 12, 0.72); --sh-light: rgba(255, 255, 255, 0.06); --spec: rgba(255, 255, 255, 0.09);
+    --groove: rgba(20, 21, 24, 0.9);
+  }
+  [data-theme="gmail_soft"] {
+    --bg: #f3efe6; --panel: rgba(252, 249, 242, 0.84); --card: rgba(255, 253, 248, 0.9);
+    --border: rgba(180, 110, 60, 0.22); --text: #2c241d; --muted: #786a5b;
+    --accent: #c25e00; --accent-2: #0d9488; --green: #0f766e; --amber: #b45309;
+    --red: #b91c1c; --grid: rgba(180, 110, 60, 0.12); --glow: rgba(194, 94, 0, 0.22);
+    --sh-dark: rgba(150, 130, 105, 0.22); --sh-light: rgba(255, 255, 255, 0.9); --spec: rgba(255, 255, 255, 0.85);
+    --groove: rgba(226, 216, 200, 0.92); --on-accent: #ffffff;
   }
   [data-theme="natural"] {
-    --bg: #111913; --panel: #18231b; --card: #213025; --border: #354f3c;
-    --text: #eaf4ec; --muted: #98b49e; --accent: #68d391; --green: #48bb78;
-    --amber: #ecc94b; --red: #fc8181; --grid: #243528; --glow: rgba(104, 211, 145, 0.25);
+    --bg: #101812; --panel: rgba(22, 34, 25, 0.84); --card: rgba(31, 47, 35, 0.8);
+    --border: rgba(104, 211, 145, 0.28); --text: #eaf4ec; --muted: #98b49e;
+    --accent: #68d391; --accent-2: #48bb78; --green: #48bb78; --amber: #ecc94b;
+    --red: #fc8181; --grid: rgba(104, 211, 145, 0.14); --glow: rgba(104, 211, 145, 0.28);
+    --sh-dark: rgba(5, 10, 6, 0.75); --sh-light: rgba(140, 230, 170, 0.08); --spec: rgba(255, 255, 255, 0.1);
+    --groove: rgba(10, 18, 12, 0.9);
   }
   [data-theme="oceanic"] {
-    --bg: #071521; --panel: #0b2030; --card: #112d42; --border: #1d4e70;
-    --text: #e3f5ff; --muted: #82b5d6; --accent: #2dd4bf; --green: #34d399;
-    --amber: #fbbf24; --red: #fb7185; --grid: #133148; --glow: rgba(45, 212, 191, 0.25);
+    --bg: #071521; --panel: rgba(11, 32, 48, 0.82); --card: rgba(17, 45, 66, 0.78);
+    --border: rgba(45, 212, 191, 0.3); --text: #e3f5ff; --muted: #82b5d6;
+    --accent: #2dd4bf; --accent-2: #38bdf8; --green: #34d399; --amber: #fbbf24;
+    --red: #fb7185; --grid: rgba(45, 212, 191, 0.16); --glow: rgba(45, 212, 191, 0.3);
+    --sh-dark: rgba(2, 10, 18, 0.76); --sh-light: rgba(80, 220, 210, 0.09); --spec: rgba(255, 255, 255, 0.12);
+    --groove: rgba(5, 16, 26, 0.9);
   }
   [data-theme="beachy"] {
-    --bg: #fdf8ef; --panel: #f5ecd9; --card: #ffffff; --border: #dec9a4;
-    --text: #2c251d; --muted: #766754; --accent: #0891b2; --green: #0d9488;
-    --amber: #d97706; --red: #dc2626; --grid: #e8dcc4; --glow: rgba(8, 145, 178, 0.2);
+    --bg: #fdf8ef; --panel: rgba(245, 236, 217, 0.88); --card: rgba(255, 255, 255, 0.92);
+    --border: rgba(8, 145, 178, 0.24); --text: #2c251d; --muted: #766754;
+    --accent: #0891b2; --accent-2: #0d9488; --green: #0d9488; --amber: #d97706;
+    --red: #dc2626; --grid: rgba(8, 145, 178, 0.12); --glow: rgba(8, 145, 178, 0.22);
+    --sh-dark: rgba(175, 152, 115, 0.26); --sh-light: rgba(255, 255, 255, 0.95); --spec: rgba(255, 255, 255, 0.85);
+    --groove: rgba(226, 212, 184, 0.95); --on-accent: #ffffff;
   }
   [data-theme="meditative"] {
-    --bg: #15141f; --panel: #1d1c2b; --card: #272538; --border: #3f3c5c;
-    --text: #eeecfb; --muted: #a6a2c7; --accent: #c084fc; --green: #6ee7b7;
-    --amber: #fcd34d; --red: #fda4af; --grid: #2b2940; --glow: rgba(192, 132, 252, 0.24);
+    --bg: #14131e; --panel: rgba(29, 28, 43, 0.84); --card: rgba(39, 37, 56, 0.82);
+    --border: rgba(192, 132, 252, 0.3); --text: #eeecfb; --muted: #a6a2c7;
+    --accent: #c084fc; --accent-2: #a78bfa; --green: #6ee7b7; --amber: #fcd34d;
+    --red: #fda4af; --grid: rgba(192, 132, 252, 0.15); --glow: rgba(192, 132, 252, 0.28);
+    --sh-dark: rgba(6, 5, 14, 0.78); --sh-light: rgba(210, 170, 255, 0.08); --spec: rgba(255, 255, 255, 0.11);
+    --groove: rgba(12, 11, 22, 0.9);
   }
   [data-theme="creative"] {
-    --bg: #190e1f; --panel: #25152e; --card: #331d40; --border: #5a3173;
-    --text: #fdf2ff; --muted: #d2a8e6; --accent: #f472b6; --green: #4ade80;
-    --amber: #facc15; --red: #fb7185; --grid: #3c214d; --glow: rgba(244, 114, 182, 0.28);
+    --bg: #190e1f; --panel: rgba(37, 21, 46, 0.84); --card: rgba(51, 29, 64, 0.8);
+    --border: rgba(244, 114, 182, 0.32); --text: #fdf2ff; --muted: #d2a8e6;
+    --accent: #f472b6; --accent-2: #e879f9; --green: #4ade80; --amber: #facc15;
+    --red: #fb7185; --grid: rgba(244, 114, 182, 0.16); --glow: rgba(244, 114, 182, 0.32);
+    --sh-dark: rgba(10, 4, 16, 0.8); --sh-light: rgba(250, 160, 215, 0.09); --spec: rgba(255, 255, 255, 0.12);
+    --groove: rgba(18, 8, 25, 0.92);
   }
   [data-theme="river"] {
-    --bg: #0d181a; --panel: #132326; --card: #192f33; --border: #2b4d54;
-    --text: #e6f7f8; --muted: #8ab7bd; --accent: #38bdf8; --green: #2dd4bf;
-    --amber: #f59e0b; --red: #f87171; --grid: #1b363b; --glow: rgba(56, 189, 248, 0.24);
+    --bg: #0c1719; --panel: rgba(19, 35, 38, 0.84); --card: rgba(25, 47, 51, 0.82);
+    --border: rgba(56, 189, 248, 0.28); --text: #e6f7f8; --muted: #8ab7bd;
+    --accent: #38bdf8; --accent-2: #2dd4bf; --green: #2dd4bf; --amber: #f59e0b;
+    --red: #f87171; --grid: rgba(56, 189, 248, 0.15); --glow: rgba(56, 189, 248, 0.28);
+    --sh-dark: rgba(4, 10, 12, 0.78); --sh-light: rgba(90, 210, 235, 0.08); --spec: rgba(255, 255, 255, 0.11);
+    --groove: rgba(7, 18, 21, 0.92);
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -54,43 +119,163 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    transition: background 0.25s ease, color 0.25s ease;
+    transition: background 0.3s ease, color 0.3s ease;
   }
+
+  /* Neumorphic / Liquid Glass Surface Helpers */
+  .neu-surface {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: 5px 5px 14px var(--sh-dark), -3px -3px 10px var(--sh-light), inset 0 1px 0 var(--spec);
+    transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.2s ease, background 0.25s ease;
+  }
+  [data-glass="liquid"] .neu-surface,
+  [data-glass="liquid"] header,
+  [data-glass="liquid"] .theme-bar,
+  [data-glass="liquid"] aside {
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
+  [data-glass="flat"] .neu-surface {
+    box-shadow: 0 2px 6px var(--sh-dark);
+  }
+
   header {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 9px 14px;
+    padding: 8px 14px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
+    z-index: 5;
   }
-  .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.2px; margin-right: 4px; }
+  .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.25px; margin-right: 4px; }
   .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 11px;
-    padding: 3px 9px;
+    padding: 4px 10px;
     border-radius: 999px;
     background: var(--card);
     border: 1px solid var(--border);
     color: var(--muted);
+    box-shadow: inset 2px 2px 5px var(--sh-dark), inset -1px -1px 4px var(--sh-light);
   }
   .pill.lock { border-color: var(--amber); color: var(--amber); }
   .pill.run { border-color: var(--green); color: var(--green); }
   .pill.tok { border-color: var(--accent); color: var(--accent); }
+  .orb-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 6px var(--glow);
+  }
+  body.is-loading .orb-dot, .pill.run .orb-dot {
+    background: var(--accent);
+    animation: orbPulse 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes orbPulse {
+    from { transform: scale(0.85); box-shadow: 0 0 4px var(--accent); }
+    to { transform: scale(1.25); box-shadow: 0 0 12px var(--accent); }
+  }
+
   .controls { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; align-items: center; }
-  button, select.header-select {
+  button {
     background: var(--card);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 5px 10px;
+    border-radius: 10px;
+    padding: 5px 11px;
     font-size: 12px;
     cursor: pointer;
+    box-shadow: 3px 3px 8px var(--sh-dark), -2px -2px 6px var(--sh-light), inset 0 1px 0 var(--spec);
+    transition: transform 0.12s ease, box-shadow 0.16s ease, border-color 0.18s ease;
   }
-  select.header-select { width: auto; min-width: 140px; }
-  button:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #081018; font-weight: 600; }
+  button:hover { border-color: var(--accent); transform: translateY(-1px); }
+  button:active {
+    transform: translateY(1px);
+    box-shadow: inset 3px 3px 6px var(--sh-dark), inset -2px -2px 5px var(--sh-light);
+  }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-color: var(--accent);
+    color: var(--on-accent, #071018);
+    font-weight: 700;
+    box-shadow: 0 4px 14px var(--glow), inset 0 1px 0 rgba(255,255,255,0.45);
+  }
   button.danger { border-color: var(--red); color: var(--red); }
+
+  /* Button-like Neumorphic Theme Bar */
+  .theme-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .theme-bar-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 2px;
+    white-space: nowrap;
+  }
+  .theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    box-shadow: 3px 3px 7px var(--sh-dark), -2px -2px 6px var(--sh-light), inset 0 1px 0 var(--spec);
+  }
+  .theme-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 3px 3px 7px var(--sh-dark), inset -2px -2px 5px var(--sh-light), 0 0 10px var(--glow);
+  }
+  .swatch-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.35);
+    flex-shrink: 0;
+  }
+
+  /* Liquid Morphic Loading Progress Wave */
+  .loading-track {
+    height: 3px;
+    width: 100%;
+    background: transparent;
+    overflow: hidden;
+    position: relative;
+  }
+  .loading-wave {
+    height: 100%;
+    width: 38%;
+    background: linear-gradient(90deg, transparent, var(--accent), var(--green), transparent);
+    border-radius: 999px;
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  body.is-loading .loading-wave {
+    opacity: 1;
+    animation: liquidSlide 1.15s ease-in-out infinite;
+  }
+  @keyframes liquidSlide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(360%); }
+  }
+
   main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 390px; min-height: 0; overflow: hidden; }
   .canvas-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .drop-bar {
@@ -105,50 +290,114 @@
     color: var(--muted);
   }
   .drop-bar.dragover { background: var(--card); border-color: var(--accent); color: var(--text); }
+
   .canvas-wrap {
     position: relative;
     flex: 1;
     overflow: auto;
-    background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px);
+    background-color: var(--bg);
+  }
+  /* Canvas Patterns: dots / hex (blockchain) / grid (cryptograph) / waves / clean (gmail) */
+  [data-pattern="dots"] .canvas-wrap {
+    background-image: radial-gradient(var(--grid) 1.3px, transparent 1.3px);
     background-size: 22px 22px;
   }
+  [data-pattern="hex"] .canvas-wrap {
+    background-image:
+      linear-gradient(30deg, var(--grid) 1px, transparent 1px),
+      linear-gradient(150deg, var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 34px 58px;
+  }
+  [data-pattern="grid"] .canvas-wrap {
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 26px 26px;
+  }
+  [data-pattern="waves"] .canvas-wrap {
+    background-image:
+      radial-gradient(ellipse at 20% 25%, var(--glow), transparent 55%),
+      radial-gradient(ellipse at 80% 75%, var(--grid), transparent 55%);
+  }
+  [data-pattern="clean"] .canvas-wrap {
+    background-image: radial-gradient(circle at 50% 0%, var(--glow), transparent 65%);
+  }
+
   svg#wires {
     position: absolute;
     inset: 0;
-    width: 1200px;
-    height: 520px;
+    width: 960px;
+    height: 460px;
     pointer-events: none;
   }
-  .wire-bg { fill: none; stroke: var(--border); stroke-width: 2.5; }
+  .wire-groove {
+    fill: none;
+    stroke: var(--groove);
+    stroke-width: 9;
+    stroke-linecap: round;
+    opacity: 0.72;
+  }
+  .wire-liquid {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    opacity: 0.65;
+  }
   .wire-flow {
     fill: none;
     stroke: var(--accent);
-    stroke-width: 2.5;
-    stroke-dasharray: 8 8;
-    animation: flow 1.2s linear infinite;
-    opacity: 0.45;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-dasharray: 10 12;
+    animation: flow 1.5s linear infinite;
+    filter: drop-shadow(0 0 5px var(--glow));
+    opacity: 0.85;
+  }
+  body.is-loading .wire-flow {
+    animation-duration: 0.65s;
+    stroke-width: 3.2;
+    opacity: 1;
   }
   .wire-flow.active { opacity: 1; stroke: var(--green); }
-  .wire-flow.locked { stroke: var(--amber); stroke-dasharray: 4 6; opacity: 0.75; }
-  @keyframes flow { to { stroke-dashoffset: -32; } }
-  #nodes-layer { position: relative; width: 1200px; height: 520px; }
+  .wire-flow.locked { stroke: var(--amber); stroke-dasharray: 5 8; opacity: 0.82; }
+  [data-arrows="solid"] .wire-flow { stroke-dasharray: none; animation: none; }
+  [data-arrows="pulse"] .wire-flow { stroke-dasharray: 3 9; }
+  @keyframes flow { to { stroke-dashoffset: -44; } }
+
+  .wire-orb {
+    fill: var(--accent);
+    filter: drop-shadow(0 0 6px var(--accent));
+  }
+  .wire-orb.locked { fill: var(--amber); filter: drop-shadow(0 0 6px var(--amber)); }
+  .wire-orb.active { fill: var(--green); filter: drop-shadow(0 0 7px var(--green)); }
+
+  #nodes-layer { position: relative; width: 960px; height: 460px; }
   .node {
     position: absolute;
-    width: 185px;
+    width: 156px;
     background: var(--card);
     border: 1.5px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 12px;
+    border-radius: 16px;
+    padding: 10px 11px;
     cursor: grab;
     user-select: none;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    box-shadow: 6px 6px 16px var(--sh-dark), -3px -3px 10px var(--sh-light), inset 0 1px 0 var(--spec);
+    transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   }
-  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--glow); }
-  .node.active { border-color: var(--green); }
+  [data-glass="liquid"] .node { backdrop-filter: blur(12px) saturate(140%); }
+  .node:hover { transform: translateY(-2px); }
+  .node.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--glow), 6px 8px 18px var(--sh-dark), inset 0 1px 0 var(--spec);
+  }
+  .node.active { border-color: var(--green); box-shadow: 0 0 16px var(--glow); }
   .node.vault { border-color: var(--amber); }
-  .node-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
-  .node-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
-  .node-badge { margin-top: 6px; font-size: 11px; color: var(--accent); font-weight: 500; }
+  .node-head { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+  .node-desc { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+  .node-badge { margin-top: 6px; font-size: 10.5px; color: var(--accent); font-weight: 600; }
+
   aside {
     background: var(--panel);
     border-left: 1px solid var(--border);
@@ -158,16 +407,22 @@
     min-width: 0;
     overflow: hidden;
   }
-  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 4px 6px 0; gap: 4px; }
   .tabs button {
     flex: 1;
     border: none;
-    border-radius: 0;
+    border-radius: 8px 8px 0 0;
     background: transparent;
-    padding: 9px;
+    box-shadow: none;
+    padding: 8px 4px;
+    font-size: 11.5px;
     color: var(--muted);
   }
-  .tabs button.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+  .tabs button.active {
+    color: var(--text);
+    background: var(--card);
+    border-bottom: 2px solid var(--accent);
+  }
   .pane { flex: 1; overflow-y: auto; padding: 12px; font-size: 12px; }
   label { display: block; color: var(--muted); margin: 10px 0 4px; font-size: 11px; }
   .pane input[type="text"], .pane textarea, .pane select {
@@ -175,41 +430,65 @@
     background: var(--bg);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 6px 8px;
     font-size: 12px;
     font-family: inherit;
+    box-shadow: inset 2px 2px 5px var(--sh-dark);
   }
-  textarea { min-height: 80px; font-family: ui-monospace, monospace; font-size: 11px; }
+  .pane input[type="color"] {
+    width: 100%; height: 30px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); cursor: pointer;
+  }
+  textarea { min-height: 76px; font-family: ui-monospace, monospace; font-size: 11px; }
   .item-card {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 10px;
+    border-radius: 12px;
+    padding: 9px 10px;
     margin-bottom: 8px;
+    box-shadow: 3px 3px 9px var(--sh-dark), -2px -2px 6px var(--sh-light), inset 0 1px 0 var(--spec);
   }
   .item-title { font-weight: 600; word-break: break-all; margin-bottom: 3px; }
   .item-meta { color: var(--muted); font-size: 11px; margin-bottom: 5px; }
   .row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+
+  /* Gmail-style Theme Gallery Grid */
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .theme-tile {
+    text-align: left;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .theme-tile.active { border-color: var(--accent); box-shadow: 0 0 12px var(--glow); }
+  .tile-preview {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.16);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+  }
+  .tile-chip { width: 14px; height: 14px; border-radius: 50%; }
+  .color-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 </style>
 </head>
 <body>
 <header>
   <span class="brand">AI-Z Files Expert</span>
-  <span id="state-pill" class="pill">idle</span>
+  <span id="state-pill" class="pill"><span class="orb-dot"></span><span id="state-text">idle</span></span>
   <span id="vault-pill" class="pill lock">0 vaulted (NSFW locked)</span>
   <span id="token-pill" class="pill tok">AI Context: ready</span>
-  <select id="theme-select" class="header-select" onchange="setTheme(this.value)" title="Switch visual theme">
-    <option value="scifi">Theme: Sci-Fi</option>
-    <option value="robotic">Theme: Robotic</option>
-    <option value="natural">Theme: Natural</option>
-    <option value="oceanic">Theme: Oceanic</option>
-    <option value="beachy">Theme: Beachy</option>
-    <option value="meditative">Theme: Meditative</option>
-    <option value="creative">Theme: Creative</option>
-    <option value="river">Theme: River</option>
-  </select>
-  <button id="theme-cycle" onclick="cycleTheme()" title="Cycle theme">Cycle Theme</button>
   <div class="controls">
     <button class="primary" onclick="apiAction('/api/scan', {use_vlm: true})">Run Scan</button>
     <button onclick="apiAction('/api/step', {})">Step</button>
@@ -217,8 +496,11 @@
     <button class="danger" onclick="apiAction('/api/stop', {})">Stop</button>
     <button class="primary" onclick="applyApproved()">Apply Approved</button>
     <button onclick="apiAction('/api/undo', {})">Undo</button>
+    <button onclick="switchTab('themes')">Themes Studio</button>
   </div>
 </header>
+<div id="theme-pills" class="theme-bar" role="toolbar" aria-label="Visual themes"></div>
+<div class="loading-track"><div class="loading-wave"></div></div>
 <main>
   <section class="canvas-col">
     <div id="drop-zone" class="drop-bar">
@@ -241,22 +523,40 @@
   </section>
   <aside>
     <div class="tabs">
-      <button id="tab-inspector" class="active" onclick="switchTab('inspector')">Settings &amp; Node</button>
+      <button id="tab-inspector" class="active" onclick="switchTab('inspector')">Node</button>
       <button id="tab-files" onclick="switchTab('files')">Files &amp; Learn</button>
       <button id="tab-plan" onclick="switchTab('plan')">Plan &amp; Goals</button>
+      <button id="tab-themes" onclick="switchTab('themes')">Themes</button>
     </div>
     <div id="pane-content" class="pane"></div>
   </aside>
 </main>
 <script>
-const THEME_LIST = ['scifi', 'robotic', 'natural', 'oceanic', 'beachy', 'meditative', 'creative', 'river'];
+const THEME_CATALOG = [
+  { id: 'scifi', name: 'Sci-Fi', group: 'Cyber', bg: '#070b14', accent: '#00e5ff', pattern: 'dots', glass: 'liquid' },
+  { id: 'blockchain', name: 'Blockchain', group: 'Crypto', bg: '#080a0f', accent: '#f7931a', pattern: 'hex', glass: 'liquid' },
+  { id: 'cryptograph', name: 'Cipher ZK', group: 'Crypto', bg: '#040d0a', accent: '#10b981', pattern: 'grid', glass: 'neu' },
+  { id: 'robotic', name: 'Robotic', group: 'Cyber', bg: '#121317', accent: '#f59e0b', pattern: 'grid', glass: 'neu' },
+  { id: 'gmail_light', name: 'Gmail Day', group: 'Gmail', bg: '#f6f8fc', accent: '#0b57d0', pattern: 'clean', glass: 'flat' },
+  { id: 'gmail_dark', name: 'Gmail Night', group: 'Gmail', bg: '#1b1c1e', accent: '#8ab4f8', pattern: 'clean', glass: 'liquid' },
+  { id: 'gmail_soft', name: 'Gmail Linen', group: 'Gmail', bg: '#f3efe6', accent: '#c25e00', pattern: 'clean', glass: 'liquid' },
+  { id: 'oceanic', name: 'Oceanic', group: 'Nature', bg: '#071521', accent: '#2dd4bf', pattern: 'waves', glass: 'liquid' },
+  { id: 'beachy', name: 'Beachy', group: 'Nature', bg: '#fdf8ef', accent: '#0891b2', pattern: 'dots', glass: 'neu' },
+  { id: 'natural', name: 'Natural', group: 'Nature', bg: '#101812', accent: '#68d391', pattern: 'dots', glass: 'liquid' },
+  { id: 'meditative', name: 'Meditative', group: 'Zen', bg: '#14131e', accent: '#c084fc', pattern: 'waves', glass: 'liquid' },
+  { id: 'creative', name: 'Creative', group: 'Studio', bg: '#190e1f', accent: '#f472b6', pattern: 'waves', glass: 'liquid' },
+  { id: 'river', name: 'River', group: 'Nature', bg: '#0c1719', accent: '#38bdf8', pattern: 'waves', glass: 'liquid' },
+  { id: 'custom', name: 'Custom Studio', group: 'Gmail', bg: '#0b1220', accent: '#38bdf8', pattern: 'dots', glass: 'liquid' }
+];
+const THEME_IDS = THEME_CATALOG.map(t => t.id);
+
 const NODES_META = [
-  { id: 'intake', title: '1. Dump Intake', desc: 'Messy folder / drag-drop input (read-only)' },
-  { id: 'scan', title: '2. Scan & Meta', desc: 'Magic bytes, video scenes, security & encryption check' },
-  { id: 'vault', title: '3a. NSFW Lock', desc: 'Isolated 0700 vault; zero browser/web access', cls: 'vault' },
-  { id: 'local_filter', title: '3b. Layer 1 Local', desc: 'Vision/algo fallback + learned past corrections' },
-  { id: 'ai_guide', title: '4. Layer 2 AI Guide', desc: 'Token-minimal brief + permissioned assist' },
-  { id: 'shift', title: '5. Shift & Organize', desc: 'Approved moves + quarantine + undo log' }
+  { id: 'intake', title: '1. Dump Intake', desc: 'Messy folder / drop zone (read-only)' },
+  { id: 'scan', title: '2. Scan & Meta', desc: 'Magic bytes, scenes, crypto & security' },
+  { id: 'vault', title: '3a. NSFW Lock', desc: '0700 isolated vault; zero web/UI', cls: 'vault' },
+  { id: 'local_filter', title: '3b. Layer 1 Local', desc: 'Vision/algo + learned corrections' },
+  { id: 'ai_guide', title: '4. Layer 2 AI', desc: 'Low-token brief + gated lookup' },
+  { id: 'shift', title: '5. Shift & Apply', desc: 'Approved moves + undo history' }
 ];
 const EDGES = [
   ['intake', 'scan'],
@@ -268,7 +568,8 @@ const EDGES = [
 
 let appState = { policy: {}, files: [], plan: [], lookup_queue: [], learned_rules: [], context_stats: {}, vault_locked_count: 0, pipeline_state: 'idle', current_stage: 'intake' };
 let selectedNode = 'local_filter';
-let currentTab = (['inspector', 'files', 'plan'].includes(new URLSearchParams(window.location.search).get('tab')) ? new URLSearchParams(window.location.search).get('tab') : 'inspector');
+const urlTab = new URLSearchParams(window.location.search).get('tab');
+let currentTab = ['inspector', 'files', 'plan', 'themes'].includes(urlTab) ? urlTab : 'inspector';
 let selectedPlanIds = new Set();
 
 function qsKey() {
@@ -276,22 +577,53 @@ function qsKey() {
   return p.get('key') ? ('?key=' + encodeURIComponent(p.get('key'))) : '';
 }
 
-function applyThemeAttr(themeName) {
-  const t = THEME_LIST.includes(themeName) ? themeName : 'scifi';
-  document.documentElement.dataset.theme = t;
-  const sel = document.getElementById('theme-select');
-  if (sel) sel.value = t;
+function setLoading(flag) {
+  document.body.classList.toggle('is-loading', Boolean(flag || appState.pipeline_state === 'running'));
+}
+
+function applyCustomVars(custom) {
+  const rootEl = document.documentElement;
+  const theme = rootEl.dataset.theme;
+  ['--bg', '--panel', '--card', '--accent', '--accent-2'].forEach(k => rootEl.style.removeProperty(k));
+  if (theme === 'custom' && custom) {
+    if (custom.bg) rootEl.style.setProperty('--bg', custom.bg);
+    if (custom.panel) rootEl.style.setProperty('--panel', custom.panel);
+    if (custom.card) rootEl.style.setProperty('--card', custom.card);
+    if (custom.accent) {
+      rootEl.style.setProperty('--accent', custom.accent);
+      rootEl.style.setProperty('--accent-2', custom.accent);
+    }
+  }
+}
+
+function applyThemeAttr(themeName, customOverride) {
+  const id = THEME_IDS.includes(themeName) ? themeName : 'scifi';
+  const meta = THEME_CATALOG.find(t => t.id === id) || THEME_CATALOG[0];
+  const c = customOverride || (appState.policy && appState.policy.custom_theme) || {};
+  document.documentElement.dataset.theme = id;
+  document.documentElement.dataset.pattern = (id === 'custom' && c.pattern) ? c.pattern : meta.pattern;
+  document.documentElement.dataset.glass = (id === 'custom' && c.glass) ? c.glass : meta.glass;
+  document.documentElement.dataset.arrows = (c && c.arrow_style) ? c.arrow_style : 'liquid';
+  applyCustomVars(c);
+  renderThemePills();
+}
+
+function renderThemePills() {
+  const bar = document.getElementById('theme-pills');
+  const cur = document.documentElement.dataset.theme || 'scifi';
+  let html = '<span class="theme-bar-label">Themes:</span>';
+  THEME_CATALOG.forEach(t => {
+    const active = cur === t.id ? ' active' : '';
+    const swatch = 'background:linear-gradient(135deg,' + t.bg + ' 48%,' + t.accent + ' 52%)';
+    html += '<button class="theme-btn' + active + '" data-theme-btn="' + t.id + '" onclick="setTheme(\'' + t.id + '\')">' +
+      '<span class="swatch-dot" style="' + swatch + '"></span>' + esc(t.name) + '</button>';
+  });
+  bar.innerHTML = html;
 }
 
 async function setTheme(themeName) {
   applyThemeAttr(themeName);
   await apiAction('/api/node-config', { ui_theme: themeName });
-}
-
-function cycleTheme() {
-  const cur = document.documentElement.dataset.theme || 'scifi';
-  const nxt = THEME_LIST[(THEME_LIST.indexOf(cur) + 1) % THEME_LIST.length];
-  setTheme(nxt);
 }
 
 async function fetchState() {
@@ -300,7 +632,7 @@ async function fetchState() {
   appState = await r.json();
   const urlTheme = new URLSearchParams(window.location.search).get('theme');
   applyThemeAttr(urlTheme || (appState.policy && appState.policy.ui_theme) || 'scifi');
-  ['inspector', 'files', 'plan'].forEach(k => {
+  ['inspector', 'files', 'plan', 'themes'].forEach(k => {
     document.getElementById('tab-' + k).classList.toggle('active', k === currentTab);
   });
   if (selectedPlanIds.size === 0) {
@@ -310,21 +642,26 @@ async function fetchState() {
 }
 
 async function apiAction(path, payload) {
-  const r = await fetch(path + qsKey(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload || {})
-  });
-  if (!r.ok) {
-    const err = await r.text();
-    alert(err);
+  setLoading(true);
+  try {
+    const r = await fetch(path + qsKey(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {})
+    });
+    if (!r.ok) {
+      const err = await r.text();
+      alert(err);
+    }
+    await fetchState();
+  } finally {
+    setLoading(false);
   }
-  await fetchState();
 }
 
 function switchTab(t) {
   currentTab = t;
-  ['inspector', 'files', 'plan'].forEach(k => {
+  ['inspector', 'files', 'plan', 'themes'].forEach(k => {
     document.getElementById('tab-' + k).classList.toggle('active', k === t);
   });
   renderPane();
@@ -332,8 +669,9 @@ function switchTab(t) {
 
 function renderAll() {
   const sp = document.getElementById('state-pill');
-  sp.textContent = appState.pipeline_state || 'idle';
+  document.getElementById('state-text').textContent = appState.pipeline_state || 'idle';
   sp.className = 'pill' + (appState.pipeline_state === 'running' ? ' run' : '');
+  setLoading(appState.pipeline_state === 'running');
   document.getElementById('vault-pill').textContent = (appState.vault_locked_count || 0) + ' vaulted (NSFW locked)';
   const cs = appState.context_stats || {};
   document.getElementById('token-pill').textContent = cs.compact_tokens
@@ -344,7 +682,7 @@ function renderAll() {
 }
 
 function getPos(id) {
-  return (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || { x: 40, y: 80 };
+  return (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || { x: 20, y: 80 };
 }
 
 function renderCanvas() {
@@ -362,10 +700,9 @@ function renderCanvas() {
     if (n.id === 'local_filter') badge = (appState.learned_rules || []).length + ' learned rules';
     if (n.id === 'ai_guide') badge = (appState.lookup_queue || []).length + ' queued (non-NSFW)';
     if (n.id === 'shift') badge = (appState.plan || []).filter(a => a.status === 'pending').length + ' pending moves';
-    el.innerHTML = '<div class="node-head"><span>' + n.title + '</span></div>' +
+    el.innerHTML = '<div class="node-head">' + n.title + '</div>' +
       '<div class="node-desc">' + n.desc + '</div>' +
       (badge ? '<div class="node-badge">' + badge + '</div>' : '');
-
     el.addEventListener('mousedown', (ev) => startDrag(ev, n.id, el));
     el.addEventListener('click', () => { selectedNode = n.id; renderCanvas(); renderPane(); });
     layer.appendChild(el);
@@ -377,31 +714,35 @@ function drawWires() {
   const svg = document.getElementById('wires');
   const defs = svg.querySelector('defs').outerHTML;
   let paths = defs;
-  EDGES.forEach(([from, to]) => {
+  const fast = document.body.classList.contains('is-loading') || appState.pipeline_state === 'running';
+  const dur = fast ? '1.15s' : '2.8s';
+  EDGES.forEach(([from, to], idx) => {
     const a = getPos(from), b = getPos(to);
-    const x1 = a.x + 185, y1 = a.y + 42;
-    const x2 = b.x, y2 = b.y + 42;
-    const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
+    const x1 = a.x + 156, y1 = a.y + 40;
+    const x2 = b.x, y2 = b.y + 40;
+    const dx = Math.max(36, (x2 - x1) * 0.5);
     const d = 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 + ', ' + x2 + ' ' + y2;
-    const cls = to === 'vault' ? 'wire-flow locked' : ('wire-flow' + (appState.pipeline_state === 'running' ? ' active' : ''));
-    paths += '<path class="wire-bg" d="' + d + '" marker-end="url(#arrow)"></path>';
-    paths += '<path class="' + cls + '" d="' + d + '"></path>';
+    const lockedCls = to === 'vault' ? ' locked' : (appState.current_stage === to ? ' active' : '');
+    paths += '<path class="wire-groove" d="' + d + '"></path>';
+    paths += '<path class="wire-liquid" d="' + d + '"></path>';
+    paths += '<path id="edge-' + idx + '" class="wire-flow' + lockedCls + '" d="' + d + '" marker-end="url(#arrow)"></path>';
+    paths += '<circle r="4" class="wire-orb' + lockedCls + '"><animateMotion dur="' + dur + '" repeatCount="indefinite" path="' + d + '"/></circle>';
   });
   svg.innerHTML = paths;
 }
 
 function startDrag(ev, id, el) {
+  ev.preventDefault();
   const startX = ev.clientX, startY = ev.clientY;
-  const orig = getPos(id);
+  const orig = Object.assign({}, getPos(id));
   let moved = false;
-  function onMove(e) {
-    const nx = Math.max(10, orig.x + (e.clientX - startX));
-    const ny = Math.max(10, orig.y + (e.clientY - startY));
-    if (Math.abs(e.clientX - startX) > 3 || Math.abs(e.clientY - startY) > 3) moved = true;
+  function onMove(m) {
+    moved = true;
+    const nx = Math.max(8, orig.x + (m.clientX - startX));
+    const ny = Math.max(8, orig.y + (m.clientY - startY));
+    appState.policy.node_positions[id] = { x: nx, y: ny };
     el.style.left = nx + 'px';
     el.style.top = ny + 'px';
-    if (!appState.policy.node_positions) appState.policy.node_positions = {};
-    appState.policy.node_positions[id] = { x: nx, y: ny };
     drawWires();
   }
   function onUp() {
@@ -418,13 +759,9 @@ function renderPane() {
   if (currentTab === 'inspector') {
     const p = appState.policy || {};
     const aiCmdStr = Array.isArray(p.ai_cli_cmd) ? p.ai_cli_cmd.join(' ') : (p.ai_cli_cmd || '');
-    const curTheme = document.documentElement.dataset.theme || p.ui_theme || 'scifi';
-    const themeOpts = THEME_LIST.map(t => '<option value="' + t + '" ' + (t === curTheme ? 'selected' : '') + '>' + t + '</option>').join('');
     pane.innerHTML =
-      '<div class="item-card"><div class="item-title">Selected Node: ' + selectedNode + '</div>' +
+      '<div class="item-card"><div class="item-title">Selected Node: ' + esc(selectedNode) + '</div>' +
       '<div class="item-meta">User rules &amp; learned corrections always override AI.</div></div>' +
-      '<label>Visual Theme (Settings)</label>' +
-      '<select id="cfg-theme" onchange="setTheme(this.value)">' + themeOpts + '</select>' +
       '<label><input type="checkbox" id="cfg-vlm" ' + (p.vlm_enabled !== false ? 'checked' : '') + '> Enable local Vision/VLM + algorithmic fallback</label>' +
       '<label><input type="checkbox" id="cfg-skip4" ' + (p.skip_stage4 ? 'checked' : '') + '> Skip Stage 4 (AI Guide)</label>' +
       '<label>Stage 4 Local AI CLI Command (optional, cancellable via Stop)</label>' +
@@ -456,6 +793,38 @@ function renderPane() {
         '</div></div>';
     });
     pane.innerHTML = html;
+  } else if (currentTab === 'themes') {
+    const cur = document.documentElement.dataset.theme || 'scifi';
+    const c = Object.assign({ bg: '#0b1220', panel: '#121c30', card: '#192640', accent: '#38bdf8', pattern: 'dots', glass: 'liquid', arrow_style: 'liquid' }, (appState.policy && appState.policy.custom_theme) || {});
+    let html = '<div class="item-meta" style="margin-bottom:8px">Gmail-style Theme Gallery (Cryptography, Blockchain, Clean &amp; Nature):</div><div class="theme-grid">';
+    THEME_CATALOG.forEach(t => {
+      const act = cur === t.id ? ' active' : '';
+      html += '<button class="theme-tile' + act + '" onclick="setTheme(\'' + t.id + '\')">' +
+        '<div class="tile-preview" style="background:' + t.bg + '">' +
+        '<span style="font-size:10px;color:' + t.accent + ';font-weight:700">' + esc(t.group) + '</span>' +
+        '<span class="tile-chip" style="background:' + t.accent + '"></span></div>' +
+        '<div style="font-size:11.5px;font-weight:600">' + esc(t.name) + '</div></button>';
+    });
+    html += '</div><div class="item-card"><div class="item-title">Custom Theme Studio (Gmail-Style)</div>' +
+      '<div class="color-grid">' +
+      '<div><label>Background</label><input type="color" id="ct-bg" value="' + esc(c.bg) + '" oninput="previewCustom()"></div>' +
+      '<div><label>Accent / Flow</label><input type="color" id="ct-accent" value="' + esc(c.accent) + '" oninput="previewCustom()"></div>' +
+      '<div><label>Sidebar Panel</label><input type="color" id="ct-panel" value="' + esc(c.panel) + '" oninput="previewCustom()"></div>' +
+      '<div><label>Node Card</label><input type="color" id="ct-card" value="' + esc(c.card) + '" oninput="previewCustom()"></div></div>' +
+      '<label>Canvas Backdrop Pattern</label>' +
+      '<select id="ct-pattern" onchange="previewCustom()">' +
+      ['dots', 'hex', 'grid', 'waves', 'clean'].map(p => '<option value="' + p + '" ' + (c.pattern === p ? 'selected' : '') + '>' + p + '</option>').join('') +
+      '</select>' +
+      '<label>Neumorphic / Liquid Finish</label>' +
+      '<select id="ct-glass" onchange="previewCustom()">' +
+      [['liquid', 'Liquid Glass + Neumorphic'], ['neu', 'Soft Neumorphic Embossed'], ['flat', 'Gmail Crisp Flat']].map(([v, lbl]) => '<option value="' + v + '" ' + (c.glass === v ? 'selected' : '') + '>' + lbl + '</option>').join('') +
+      '</select>' +
+      '<label>Arrow Loading Flow</label>' +
+      '<select id="ct-arrow" onchange="previewCustom()">' +
+      [['liquid', 'Liquid Orbs + Glow Stream'], ['pulse', 'Cipher Pulse Stream'], ['solid', 'Solid Stream + Orbs']].map(([v, lbl]) => '<option value="' + v + '" ' + (c.arrow_style === v ? 'selected' : '') + '>' + lbl + '</option>').join('') +
+      '</select>' +
+      '<div class="row-actions"><button class="primary" onclick="saveCustomTheme()">Save Custom Theme</button></div></div>';
+    pane.innerHTML = html;
   } else {
     let html = '<div class="item-card"><div class="item-title">Generate Documentary / Course / Report Blueprint</div>' +
       '<div class="row-actions">' +
@@ -484,6 +853,28 @@ function renderPane() {
     });
     pane.innerHTML = html;
   }
+}
+
+function readCustomInputs() {
+  return {
+    bg: document.getElementById('ct-bg').value,
+    panel: document.getElementById('ct-panel').value,
+    card: document.getElementById('ct-card').value,
+    accent: document.getElementById('ct-accent').value,
+    pattern: document.getElementById('ct-pattern').value,
+    glass: document.getElementById('ct-glass').value,
+    arrow_style: document.getElementById('ct-arrow').value
+  };
+}
+
+function previewCustom() {
+  applyThemeAttr('custom', readCustomInputs());
+}
+
+async function saveCustomTheme() {
+  const custom = readCustomInputs();
+  applyThemeAttr('custom', custom);
+  await apiAction('/api/node-config', { ui_theme: 'custom', custom_theme: custom });
 }
 
 async function handleFiles(fileList) {
@@ -525,10 +916,7 @@ async function saveNodeConfig() {
   const splitCsv = (v) => v.split(',').map(s => s.trim()).filter(Boolean);
   const aiRaw = (document.getElementById('cfg-aicli').value || '').trim();
   const aiCmd = aiRaw ? aiRaw.split(/\s+/) : [];
-  const chosenTheme = document.getElementById('cfg-theme').value;
-  applyThemeAttr(chosenTheme);
   await apiAction('/api/node-config', {
-    ui_theme: chosenTheme,
     vlm_enabled: document.getElementById('cfg-vlm').checked,
     skip_stage4: document.getElementById('cfg-skip4').checked,
     ai_cli_cmd: aiCmd,
@@ -581,6 +969,7 @@ function esc(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+renderThemePills();
 fetchState();
 </script>
 </body>

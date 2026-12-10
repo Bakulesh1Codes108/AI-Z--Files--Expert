@@ -2,19 +2,23 @@
 
 > **Don't build another AI agent. Turn your local filesystem into its memory—and Skills into its hands.**
 
-*100% local, privacy-hardened AI File Manager built on deterministic Python workflows, zero-bloat local Vision/VLM + algorithmic CV fallbacks, fast `ffmpeg` video scene segmentation, token-minimal AI context packs, Vanna-style self-improving correction memory, hard NSFW vault isolation, and an editable `127.0.0.1` node-flow canvas UI with 8 switchable themes across macOS, Windows, and Android.*
+*100% local, privacy-hardened AI File Manager built on deterministic Python workflows, zero-bloat local Vision/VLM + algorithmic CV fallbacks, fast `ffmpeg` video scene segmentation, token-minimal AI context packs, Vanna-style self-improving correction memory, hard NSFW vault isolation, and an editable `127.0.0.1` neumorphic/liquid node-flow canvas UI across macOS, Windows, and Android.*
 
 ---
 
-## Live UI Previews & 8 Switchable Themes
+## Live UI Previews: 14 Neumorphic / Liquid, Crypto & Gmail-Style Themes
 
-Users can switch visual themes live from the header dropdown, the **Cycle Theme** button, or **Settings & Node → Visual Theme**, across all **8 themes**: `scifi`, `robotic`, `natural`, `oceanic`, `beachy`, `meditative`, `creative`, and `river`.
+Users can switch themes with 1 click via the **button-like theme ribbon** (`Sci-Fi`, `Blockchain`, `Cipher ZK`, `Robotic`, `Gmail Day`, `Gmail Night`, `Gmail Linen`, `Oceanic`, `Beachy`, `Natural`, `Meditative`, `Creative`, `River`, `Custom Studio`) or open the **Gmail-style Themes Gallery & Custom Theme Studio** to customize colors, backdrop patterns (`dots`, `hex`, `grid`, `waves`, `clean`), glass/neumorphic finish, and liquid arrow droplet streams.
 
-### Sci-Fi Theme (Node-Flow Canvas + Drag-and-Drop Intake)
+### Sci-Fi Theme (Neumorphic Liquid Canvas + Drag-and-Drop Intake)
 ![AI-Z Files Expert UI - Sci-Fi Theme](docs/screenshots/ui-scifi.png)
 
-### Files, Learned Corrections, Encrypted & Malware Flags (`Oceanic`)
-![AI-Z Files Expert UI - Files and Learn Tab](docs/screenshots/ui-files-oceanic.png)
+### Blockchain Ledger Theme + Gmail-Style Theme Gallery & Custom Studio
+![AI-Z Files Expert UI - Blockchain Theme](docs/screenshots/ui-blockchain.png)
+
+| Cryptography (`Cipher ZK`) | Gmail Daylight (`Gmail Day`) | Files, Learned & Threat Flags (`Oceanic`) |
+|---|---|---|
+| ![Cipher ZK Theme](docs/screenshots/ui-cryptograph.png) | ![Gmail Day Theme](docs/screenshots/ui-gmail-light.png) | ![Files and Learn](docs/screenshots/ui-files-oceanic.png) |
 
 | Oceanic Theme | Beachy (Light) Theme | Natural Theme |
 |---|---|---|

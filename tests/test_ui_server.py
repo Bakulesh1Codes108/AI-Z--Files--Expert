@@ -176,13 +176,35 @@ class TestUiServer(unittest.TestCase):
                 base = "http://%s:%d" % (host, port)
                 with _req(base + "/?key=" + token) as resp:
                     html = resp.read().decode("utf-8")
-                for theme in ("scifi", "robotic", "natural", "oceanic", "beachy", "meditative", "creative", "river"):
+                for theme in (
+                    "scifi", "robotic", "natural", "oceanic", "beachy",
+                    "meditative", "creative", "river",
+                    "blockchain", "cryptograph",
+                    "gmail_light", "gmail_dark", "gmail_soft", "custom",
+                ):
                     self.assertIn(theme, html)
 
-                # Switch theme via API
-                with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "oceanic"}) as resp:
+                # Switch theme via API (blockchain & cryptograph & custom)
+                with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "blockchain"}) as resp:
+                    st_bc = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(st_bc["policy"]["ui_theme"], "blockchain")
+
+                with _req(
+                    base + "/api/node-config?key=" + token,
+                    method="POST",
+                    body={
+                        "ui_theme": "custom",
+                        "custom_theme": {"bg": "#101218", "accent": "#10b981", "pattern": "hex", "glass": "neu"},
+                    },
+                ) as resp:
                     st = json.loads(resp.read().decode("utf-8"))
-                self.assertEqual(st["policy"]["ui_theme"], "oceanic")
+                self.assertEqual(st["policy"]["ui_theme"], "custom")
+                self.assertEqual(st["policy"]["custom_theme"]["pattern"], "hex")
+
+                # Reject non-hex CSS injection attempts in custom_theme
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    _req(base + "/api/node-config?key=" + token, method="POST", body={"custom_theme": {"bg": "red;url(x)"}})
+                self.assertEqual(ctx.exception.code, 400)
 
                 # Drop a file into Inbox_Drop via /api/drop
                 b64 = base64.b64encode(b"# Shrimp Notes\nCherry shrimp care\n").decode("ascii")
