@@ -14,4 +14,4 @@ if [ -z "$TARGET_DIR" ]; then
 fi
 
 cd "$REPO_ROOT"
-exec python3 -m aifm ui "$TARGET_DIR"
+exec python3 -m aifm ui "$TARGET_DIR" --app

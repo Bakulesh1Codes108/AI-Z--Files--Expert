@@ -14,7 +14,7 @@ on open droppedItems
   set targetPath to POSIX path of (item 1 of droppedItems)
   tell application "Terminal"
     activate
-    do script "cd " & quoted form of "$REPO_ROOT" & " && python3 -m aifm ui " & quoted form of targetPath
+    do script "cd " & quoted form of "$REPO_ROOT" & " && python3 -m aifm ui " & quoted form of targetPath & " --app"
   end tell
 end open
 
@@ -23,10 +23,11 @@ on run
   set chosenFolder to POSIX path of chosenAlias
   tell application "Terminal"
     activate
-    do script "cd " & quoted form of "$REPO_ROOT" & " && python3 -m aifm ui " & quoted form of chosenFolder
+    do script "cd " & quoted form of "$REPO_ROOT" & " && python3 -m aifm ui " & quoted form of chosenFolder & " --app"
   end tell
 end run
 EOF
 
+rm -rf "$APP_OUT"
 osacompile -o "$APP_OUT" "$TMP_SCPT"
 echo "Built macOS droplet app at: $APP_OUT"

@@ -102,12 +102,12 @@
     --groove: rgba(18, 8, 25, 0.92);
   }
   [data-theme="river"] {
-    --bg: #0c1719; --panel: rgba(19, 35, 38, 0.86); --card: rgba(25, 47, 51, 0.84);
-    --border: rgba(56, 189, 248, 0.28); --text: #e6f7f8; --muted: #8ab7bd;
-    --accent: #38bdf8; --accent-2: #2dd4bf; --green: #2dd4bf; --amber: #f59e0b;
-    --red: #f87171; --grid: rgba(56, 189, 248, 0.15); --glow: rgba(56, 189, 248, 0.28);
-    --sh-dark: rgba(4, 10, 12, 0.78); --sh-light: rgba(90, 210, 235, 0.08); --spec: rgba(255, 255, 255, 0.11);
-    --groove: rgba(7, 18, 21, 0.92);
+    --bg: #061812; --panel: rgba(9, 31, 24, 0.88); --card: rgba(13, 44, 34, 0.84);
+    --border: rgba(52, 211, 153, 0.34); --text: #e6fbf4; --muted: #7fd4b7;
+    --accent: #2dd4bf; --accent-2: #34d399; --green: #34d399; --amber: #fbbf24;
+    --red: #fb7185; --grid: rgba(52, 211, 153, 0.16); --glow: rgba(45, 212, 191, 0.32);
+    --sh-dark: rgba(2, 10, 7, 0.8); --sh-light: rgba(80, 235, 185, 0.09); --spec: rgba(255, 255, 255, 0.12);
+    --groove: rgba(4, 18, 13, 0.92);
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -218,6 +218,14 @@
   .theme-btn-inline { width: auto; }
   .theme-btn.active { border-color: var(--accent); color: var(--accent); box-shadow: inset 2px 2px 6px var(--sh-dark); }
   .theme-group-tag { font-size: 9.5px; color: var(--muted); font-weight: 500; }
+  .opt-group { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .opt-head {
+    display: flex; align-items: center; justify-content: space-between; width: 100%;
+    padding: 6px 9px; font-size: 11px; font-weight: 700; border: none; border-radius: 0; box-shadow: none;
+  }
+  .opt-sub { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-top: 1px solid var(--border); background: var(--bg); }
+  .opt-sub[hidden] { display: none; }
+  .opt-sub button { width: 100%; text-align: left; font-size: 11px; padding: 5px 8px; }
   .swatch-dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); flex-shrink: 0; }
 
   .loading-track { height: 3px; width: 100%; overflow: hidden; }
@@ -415,14 +423,38 @@
   <span id="token-pill" class="pill tok">AI Context: ready</span>
   <div class="controls">
     <button class="primary" onclick="apiAction('/api/scan', {use_vlm: true})">Run Scan</button>
-    <button onclick="apiAction('/api/step', {})">Step</button>
-    <button onclick="apiAction('/api/pause', {})">Pause</button>
-    <button class="danger" onclick="apiAction('/api/stop', {})">Stop</button>
     <button class="primary" onclick="applyApproved()">Apply</button>
-    <button onclick="apiAction('/api/undo', {})">Undo</button>
-    <button id="layout-toggle-btn" onclick="toggleCanvasLayout()">Layout: Horizontal ⇄</button>
-    <button onclick="swapDockSide()" title="Shift dock Left or Right">⇄ Shift Side</button>
-    <button onclick="minimizeAllWindows()" title="Collapse all windows for clean view">— Minimize</button>
+    <div class="theme-dropdown-wrap">
+      <button id="options-drop-btn" onclick="toggleOptionsMenu(event)">⋯ Options ▾</button>
+      <div id="options-menu" class="theme-menu" hidden>
+        <div class="opt-group">
+          <button class="opt-head" onclick="toggleOptSub('opt-view', event)"><span>View &amp; Layout</span><span id="c-opt-view">▾</span></button>
+          <div id="opt-view" class="opt-sub">
+            <button id="layout-toggle-btn" onclick="toggleCanvasLayout()">Layout: Horizontal ⇄</button>
+            <button onclick="swapDockSide()">⇄ Shift Dock Side</button>
+            <button onclick="minimizeAllWindows()">— Minimize All Windows</button>
+            <button onclick="toggleTray()">Toggle Thumbnails Tray</button>
+          </div>
+        </div>
+        <div class="opt-group">
+          <button class="opt-head" onclick="toggleOptSub('opt-pipe', event)"><span>Pipeline Controls</span><span id="c-opt-pipe">▸</span></button>
+          <div id="opt-pipe" class="opt-sub" hidden>
+            <button onclick="apiAction('/api/step', {})">Step Next Stage</button>
+            <button onclick="apiAction('/api/pause', {})">Pause Pipeline</button>
+            <button class="danger" onclick="apiAction('/api/stop', {})">Stop Pipeline</button>
+            <button onclick="apiAction('/api/undo', {})">Undo Last Batch</button>
+          </div>
+        </div>
+        <div class="opt-group">
+          <button class="opt-head" onclick="toggleOptSub('opt-intake', event)"><span>Folder &amp; File Tools</span><span id="c-opt-intake">▸</span></button>
+          <div id="opt-intake" class="opt-sub" hidden>
+            <button onclick="switchWorkspacePrompt()">Open Local Folder Path</button>
+            <button onclick="document.getElementById('folder-picker').click()">Upload Whole Folder</button>
+            <button onclick="document.getElementById('file-picker').click()">Upload Individual Files</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="theme-dropdown-wrap">
       <button id="theme-drop-btn" class="theme-btn theme-btn-inline" onclick="toggleThemeMenu(event)"></button>
       <div id="theme-menu" class="theme-menu" hidden></div>
@@ -499,7 +531,7 @@
               <label>Session API Key (memory only, never saved to repo)</label>
               <input type="password" id="ai-key" placeholder="Or set env var OPENROUTER_API_KEY / ANTHROPIC_API_KEY">
             </div>
-            <label style="margin:2px 0 6px;display:flex;gap:6px;align-items:center">
+            <label id="ext-consent-row" hidden style="margin:2px 0 6px;display:flex;gap:6px;align-items:center">
               <input type="checkbox" id="ai-ext-consent"> Allow compact AI_CONTEXT.md for external AI
             </label>
             <div id="chat-log" class="chat-log"></div>
@@ -565,7 +597,7 @@ const THEME_CATALOG = [
   { id: 'natural', name: 'Natural', group: 'Nature', bg: '#101812', accent: '#68d391', pattern: 'dots', glass: 'liquid' },
   { id: 'meditative', name: 'Meditative', group: 'Zen', bg: '#14131e', accent: '#c084fc', pattern: 'waves', glass: 'liquid' },
   { id: 'creative', name: 'Creative', group: 'Studio', bg: '#190e1f', accent: '#f472b6', pattern: 'waves', glass: 'liquid' },
-  { id: 'river', name: 'River', group: 'Nature', bg: '#0c1719', accent: '#38bdf8', pattern: 'waves', glass: 'liquid' },
+  { id: 'river', name: 'River (Green)', group: 'Nature', bg: '#061812', accent: '#2dd4bf', pattern: 'waves', glass: 'liquid' },
   { id: 'custom', name: 'Custom Studio', group: 'Gmail', bg: '#0b1220', accent: '#38bdf8', pattern: 'dots', glass: 'liquid' }
 ];
 const THEME_IDS = THEME_CATALOG.map(t => t.id);
@@ -604,7 +636,7 @@ let selectedNode = 'local_filter';
 let selectedPlanIds = new Set();
 let chatDraft = '';
 let chatMessages = [
-  { role: 'ai', text: 'Ready. Pick any AI provider above (Offline, Ollama, Claude Code, Gemini, Antigravity, OpenRouter). I always ask permission before writing or moving files.', ops: [], recs: [] }
+  { role: 'ai', text: 'Ready. Pick a folder or ask me to plan a strategy — I ask permission only when changes are planned.', ops: [], recs: [] }
 ];
 let pendingOpsMap = {};
 let dockWidth = 390;
@@ -722,8 +754,27 @@ function renderThemePills() {
 
 function toggleThemeMenu(ev) {
   if (ev) ev.stopPropagation();
+  const om = document.getElementById('options-menu');
+  if (om) om.hidden = true;
   const menu = document.getElementById('theme-menu');
   if (menu) menu.hidden = !menu.hidden;
+}
+
+function toggleOptionsMenu(ev) {
+  if (ev) ev.stopPropagation();
+  const tm = document.getElementById('theme-menu');
+  if (tm) tm.hidden = true;
+  const om = document.getElementById('options-menu');
+  if (om) om.hidden = !om.hidden;
+}
+
+function toggleOptSub(subId, ev) {
+  if (ev) ev.stopPropagation();
+  const sub = document.getElementById(subId);
+  const caret = document.getElementById('c-' + subId);
+  if (!sub) return;
+  sub.hidden = !sub.hidden;
+  if (caret) caret.textContent = sub.hidden ? '▸' : '▾';
 }
 
 function selectThemeFromMenu(id) {
@@ -740,9 +791,13 @@ function openThemeStudio() {
 }
 
 window.addEventListener('click', (ev) => {
-  const wrap = document.querySelector('.theme-dropdown-wrap');
-  const menu = document.getElementById('theme-menu');
-  if (menu && !menu.hidden && wrap && !wrap.contains(ev.target)) menu.hidden = true;
+  const wraps = Array.from(document.querySelectorAll('.theme-dropdown-wrap'));
+  if (!wraps.some(w => w.contains(ev.target))) {
+    const tm = document.getElementById('theme-menu');
+    const om = document.getElementById('options-menu');
+    if (tm) tm.hidden = true;
+    if (om) om.hidden = true;
+  }
 });
 
 async function setTheme(themeName) {
@@ -764,8 +819,10 @@ async function fetchState() {
   const r = await fetch('/api/state' + qsKey());
   if (!r.ok) return;
   appState = await r.json();
-  const urlTheme = new URLSearchParams(window.location.search).get('theme');
-  applyThemeAttr(urlTheme || (appState.policy && appState.policy.ui_theme) || 'scifi');
+  const qp = new URLSearchParams(window.location.search);
+  applyThemeAttr(qp.get('theme') || (appState.policy && appState.policy.ui_theme) || 'scifi');
+  if (qp.get('tray') === 'open') toggleTray(true);
+  if (qp.get('options') === 'open') { const om = document.getElementById('options-menu'); if (om) om.hidden = false; }
   if (selectedPlanIds.size === 0) {
     (appState.plan || []).forEach(a => { if (a.status === 'pending') selectedPlanIds.add(a.id); });
   }
@@ -958,9 +1015,15 @@ function renderProviders() {
 function onProviderChange() {
   const sel = document.getElementById('ai-provider');
   const descEl = document.getElementById('provider-desc');
+  const consentRow = document.getElementById('ext-consent-row');
   if (!sel || !descEl) return;
   const spec = (appState.providers || []).find(p => p.id === sel.value);
   if (spec) descEl.textContent = spec.description + (spec.env_key_name ? (' (env: ' + spec.env_key_name + ')') : '');
+  if (consentRow) {
+    const needConsent = Boolean(spec && spec.requires_external_consent);
+    consentRow.hidden = !needConsent;
+    consentRow.style.display = needConsent ? 'flex' : 'none';
+  }
 }
 
 function toggleSecCfg() {

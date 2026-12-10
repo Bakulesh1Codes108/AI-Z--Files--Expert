@@ -2,23 +2,24 @@
 
 > **Don't build another AI agent. Turn your local filesystem into its memory—and Skills into its hands.**
 
-*100% local, privacy-hardened AI File Manager built on deterministic Python workflows, zero-bloat local Vision/VLM + algorithmic CV fallbacks, fast `ffmpeg` video scene segmentation, token-minimal AI context packs, Vanna-style self-improving correction memory, hard NSFW vault isolation, and an editable `127.0.0.1` neumorphic/liquid node-flow canvas UI across macOS, Windows, and Android.*
+*100% local, privacy-hardened AI File Manager built on deterministic Python workflows, zero-bloat local Vision/VLM + algorithmic CV fallbacks, fast `ffmpeg` video scene segmentation, token-minimal AI context packs, Vanna-style self-improving correction memory, hard NSFW vault isolation, multi-AI provider bridges (`Claude Code`, `Gemini`, `Antigravity`, `Ollama`, `OpenRouter`), and a minimizable `127.0.0.1` / `--app` desktop workflow UI across macOS, Windows, Linux, and Android.*
 
 ---
 
-## Live UI Previews: 14 Neumorphic / Liquid, Crypto & Gmail-Style Themes
+## Live App Previews: Greenish River Showcase & 14 Themes
 
-Users can switch themes with 1 click via the **button-like theme ribbon** (`Sci-Fi`, `Blockchain`, `Cipher ZK`, `Robotic`, `Gmail Day`, `Gmail Night`, `Gmail Linen`, `Oceanic`, `Beachy`, `Natural`, `Meditative`, `Creative`, `River`, `Custom Studio`) or open the **Gmail-style Themes Gallery & Custom Theme Studio** to customize colors, backdrop patterns (`dots`, `hex`, `grid`, `waves`, `clean`), glass/neumorphic finish, and liquid arrow droplet streams.
+The interface keeps top controls ultra-simple (`Run Scan`, `Apply`, nested **`⋯ Options ▾`**, and one scrollable **`Theme ▾`** dropdown), swaps **Horizontal ⇄ Vertical** process flow live, minimizes/shifts tool drawers cleanly, and shows safe non-NSFW thumbnails alongside redacted NSFW Vault cards and project Goal progress.
 
-### Sci-Fi Theme (Neumorphic Liquid Canvas + Drag-and-Drop Intake)
-![AI-Z Files Expert UI - Sci-Fi Theme](docs/screenshots/ui-scifi.png)
+### River (Greenish Emerald) — Horizontal Flow, Thumbnails Tray & AI Chat Dock
+![AI-Z Files Expert UI - Greenish River Theme](docs/screenshots/ui-river.png)
 
-### Blockchain Ledger Theme + Gmail-Style Theme Gallery & Custom Studio
-![AI-Z Files Expert UI - Blockchain Theme](docs/screenshots/ui-blockchain.png)
-
-| Cryptography (`Cipher ZK`) | Gmail Daylight (`Gmail Day`) | Files, Learned & Threat Flags (`Oceanic`) |
+| Vertical Flow Mode (`River`) | Nested Options Menu (`Options inside Options`) | Blockchain Ledger (`Hex Mesh`) |
 |---|---|---|
-| ![Cipher ZK Theme](docs/screenshots/ui-cryptograph.png) | ![Gmail Day Theme](docs/screenshots/ui-gmail-light.png) | ![Files and Learn](docs/screenshots/ui-files-oceanic.png) |
+| ![Vertical Mode](docs/screenshots/ui-river-vertical.png) | ![Nested Options](docs/screenshots/ui-river-options.png) | ![Blockchain Theme](docs/screenshots/ui-blockchain.png) |
+
+| Cryptography (`Cipher ZK`) | Gmail Daylight (`Gmail Day`) | Sci-Fi Theme (`Liquid Cyan`) |
+|---|---|---|
+| ![Cipher ZK Theme](docs/screenshots/ui-cryptograph.png) | ![Gmail Day Theme](docs/screenshots/ui-gmail-light.png) | ![Sci-Fi Theme](docs/screenshots/ui-scifi.png) |
 
 | Oceanic Theme | Beachy (Light) Theme | Natural Theme |
 |---|---|---|
@@ -75,19 +76,18 @@ python3 -m aifm learn "/path/to/dump" list
 
 ---
 
-## Separate Customizable Platform Apps (`apps/`)
+## Separate Native Desktop / Mobile App Wrappers (`apps/`) & Packaging Guide
 
-Each OS has its own isolated, user-customizable app folder so users on every platform can drop folders/files directly without touching shared core code:
+During active UI iteration and testing, keep running `python3 -m aifm ui` locally. When ready to use or distribute it as a **standalone application** across platforms (zero browser tab clutter), use the chromeless `--app` launchers or see [docs/PACKAGING.md](docs/PACKAGING.md):
 
 - **macOS (`apps/mac/`):**
-  - Double-click `apps/mac/AI-Z-Files-Expert.command` or build a native Finder drag-and-drop droplet (`AI-Z Files Expert.app`, git-ignored) via `bash apps/mac/build_mac_droplet.sh`.
-  - Customize theme and Apple Vision defaults in `apps/mac/mac_config.json`.
+  - Double-click `apps/mac/AI-Z-Files-Expert.command` or build a native Finder drag-and-drop droplet (`AI-Z Files Expert.app`, git-ignored) via `bash apps/mac/build_mac_droplet.sh` (both launch `--app` frameless window mode).
 - **Windows (`apps/windows/`):**
-  - Drag any folder onto `apps/windows/AI-Z-Files-Expert.bat` (or run `launch_aifm.ps1`) to launch the local `aifm` canvas UI and Recycle-Bin-aware safe workflows.
-  - Customize Windows theme, `Inbox_Drop/`, and CLI flags in `apps/windows/windows_config.json`.
+  - Drag any folder onto `apps/windows/AI-Z-Files-Expert.bat` (or run `launch_aifm.ps1`) to launch Edge/Chrome in standalone `--app` desktop window mode.
+- **Linux (`apps/linux/`):**
+  - Run `bash apps/linux/launch_aifm.sh` or install `apps/linux/ai-z-files-expert.desktop`.
 - **Android (`apps/android/`):**
-  - Offline-first Jetpack/Material Kotlin source (`MainActivity.kt`, `LocalCurator.kt`, `themes.json`, Gradle KTS configs) implementing topic separation, `LEARNED_RULES` override memory, NSFW vault exclusion, and all 8 themes.
-  - See `apps/android/README.md` to open and build an APK in Android Studio (Gradle/ADB are not bundled in this repo).
+  - Offline-first Jetpack/Material Kotlin source (`MainActivity.kt`, `LocalCurator.kt`, `themes.json`, Gradle KTS configs); see `apps/android/README.md` to build an `.apk` in Android Studio.
 
 ---
 
@@ -103,8 +103,8 @@ python3 -m aifm context "/path/to/dump" --budget 900
 # Preview proposed organization (or add --dedupe to flag exact duplicates for Trash)
 python3 -m aifm plan "/path/to/dump"
 
-# Launch the local editable node-flow workflow canvas (14 themes, folder picker, organizer chat)
-python3 -m aifm ui "/path/to/dump"
+# Launch the local editable workflow canvas (use --app for a chromeless desktop app window)
+python3 -m aifm ui "/path/to/dump" --app
 
 # Translate a messy/shorthand file organization command into a permission-gated preview
 python3 -m aifm chat "/path/to/dump" "kepp al shrmp pics in fldr Aquarium & creat notes.md"

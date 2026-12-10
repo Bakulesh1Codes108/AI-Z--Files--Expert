@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
@@ -272,6 +275,39 @@ def _cmd_chat(args: argparse.Namespace) -> int:
     return 0
 
 
+def _open_native_app_window(url: str) -> bool:
+    """Launch UI in a frameless chromeless desktop window (--app=...) when Chromium/Edge is installed."""
+    candidates = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        shutil.which("google-chrome"),
+        shutil.which("chromium"),
+        shutil.which("microsoft-edge"),
+        shutil.which("msedge"),
+        shutil.which("chrome"),
+    ]
+    if os.name == "nt":
+        for prog in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+            if prog:
+                candidates.extend([
+                    os.path.join(prog, "Microsoft", "Edge", "Application", "msedge.exe"),
+                    os.path.join(prog, "Google", "Chrome", "Application", "chrome.exe"),
+                ])
+    for exe in candidates:
+        if exe and Path(exe).is_file():
+            try:
+                subprocess.Popen(
+                    [str(exe), "--app=" + url, "--new-window", "--window-size=1440,900"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return True
+            except OSError:
+                continue
+    return False
+
+
 def _cmd_ui(args: argparse.Namespace) -> int:
     root = Path(args.target).resolve()
     server, token = create_ui_server(root, port=args.port)
@@ -279,7 +315,8 @@ def _cmd_ui(args: argparse.Namespace) -> int:
     url = "http://%s:%d/?key=%s" % (host, port, token)
     print("AI-Z Files Expert UI listening at %s" % url)
     if not args.no_open:
-        webbrowser.open(url)
+        if not (getattr(args, "app", False) and _open_native_app_window(url)):
+            webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -378,6 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("target", nargs="?", default=".")
     p_ui.add_argument("--port", type=int, default=0)
     p_ui.add_argument("--no-open", action="store_true")
+    p_ui.add_argument("--app", action="store_true", help="Open in chromeless native desktop app window (--app)")
     p_ui.set_defaults(func=_cmd_ui)
 
     return parser

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=AI-Z Files Expert
+Comment=100% Local Privacy-Hardened AI File Manager
+Exec=bash -c 'cd "$HOME/AI-Z--Files--Expert" && python3 -m aifm ui "$HOME" --app'
+Terminal=false
+Categories=Utility;FileTools;
+StartupNotify=true

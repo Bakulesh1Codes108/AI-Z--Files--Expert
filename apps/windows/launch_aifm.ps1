@@ -18,7 +18,7 @@ if ([string]::IsNullOrWhiteSpace($Target)) {
 
 Push-Location $RepoRoot
 try {
-    python -m aifm ui "$Target"
+    python -m aifm ui "$Target" --app
 } finally {
     Pop-Location
 }
