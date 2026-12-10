@@ -1,5 +1,6 @@
 """Loopback-only HTTP server for the editable 6-stage node-flow workflow canvas."""
 
+import base64
 import hmac
 import json
 import secrets
@@ -11,10 +12,13 @@ from pathlib import Path
 from typing import Any, Dict, Tuple
 
 from aifm.blueprint import generate_blueprint
+from aifm.context_pack import build_context_pack
+from aifm.feedback import load_learned_rules, record_correction
 from aifm.graph import build_graph, write_graph_and_memory
 from aifm.metadata import enrich_files
 from aifm.nsfw_guard import apply_nsfw_guard, sanitize_for_ui
 from aifm.permissions import (
+    _unique_dest,
     apply_plan,
     build_plan,
     load_policy,
@@ -25,6 +29,11 @@ from aifm.permissions import (
     undo_last_apply,
 )
 from aifm.scanner import scan_directory
+
+VALID_THEMES = frozenset({
+    "scifi", "robotic", "natural", "oceanic",
+    "beachy", "meditative", "creative", "river",
+})
 
 STAGE_ORDER = ("intake", "scan", "vault", "local_filter", "ai_guide", "shift")
 
@@ -72,11 +81,13 @@ class CanvasController:
 
             with self.state_lock:
                 self.current_stage = "local_filter"
+            learned = load_learned_rules(self.aifm_dir)
             enriched = enrich_files(
                 scan["files"],
                 self.root,
                 policy=policy,
                 user_notes=self._load_notes(),
+                learned_rules=learned,
                 use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
             )
             if self.stop_event.is_set() or self.pause_event.is_set():
@@ -93,6 +104,7 @@ class CanvasController:
             )
             write_graph_and_memory(scan, public, len(vaulted), self.root)
             build_plan(public, vaulted, scan.get("duplicates") or [], policy, self.aifm_dir, dedupe=dedupe)
+            ctx_stats = build_context_pack(public, graph, learned, len(vaulted), self.aifm_dir)
             (self.aifm_dir / "public_inventory.json").write_text(
                 json.dumps({"files": public}, indent=2) + "\n",
                 encoding="utf-8",
@@ -103,6 +115,11 @@ class CanvasController:
                 self.vault_count = len(vaulted)
                 self.last_scan = scan
                 self.last_graph = graph
+                self.context_stats = {
+                    "raw_tokens": ctx_stats["raw_tokens"],
+                    "compact_tokens": ctx_stats["compact_tokens"],
+                    "savings_pct": ctx_stats["savings_pct"],
+                }
                 self.current_stage = "ai_guide" if not policy.get("skip_stage4") else "shift"
                 self.pipeline_state = "paused" if self.current_stage == "ai_guide" else "ready"
                 return self.get_state_unlocked()
@@ -187,6 +204,8 @@ class CanvasController:
             "lookup_queue": lookup_items,
             "vault_locked_count": self.vault_count,
             "ai_last_run": self.ai_last_run,
+            "learned_rules": load_learned_rules(self.aifm_dir),
+            "context_stats": getattr(self, "context_stats", {"raw_tokens": 0, "compact_tokens": 0, "savings_pct": 0.0}),
         }
         return sanitize_for_ui(raw_payload)
 
@@ -239,7 +258,7 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0:
                 return {}
-            raw = self.rfile.read(min(length, 1024 * 1024))
+            raw = self.rfile.read(min(length, 32 * 1024 * 1024))
             parsed = json.loads(raw.decode("utf-8"))
             return parsed if isinstance(parsed, dict) else {}
 
@@ -280,8 +299,46 @@ def create_ui_server(target_dir: Path, port: int = 0) -> Tuple[ThreadingHTTPServ
                     for k in ("vlm_enabled", "skip_stage4", "never_touch_globs", "always_vault_globs", "topic_rules", "node_positions", "ai_cli_cmd"):
                         if k in body:
                             policy[k] = body[k]
+                    if "ui_theme" in body:
+                        theme_val = str(body["ui_theme"]).strip().lower()
+                        if theme_val not in VALID_THEMES:
+                            raise ValueError("Unsupported theme: %s" % theme_val)
+                        policy["ui_theme"] = theme_val
                     save_policy(controller.aifm_dir, policy)
                     self._send_json(200, controller.get_state())
+                elif path == "/api/drop":
+                    dropped = body.get("files") or []
+                    if not isinstance(dropped, list) or not dropped:
+                        raise ValueError("Expected non-empty files list")
+                    inbox = controller.root / "Inbox_Drop"
+                    inbox.mkdir(parents=True, exist_ok=True)
+                    for entry in dropped[:50]:
+                        raw_name = Path(str(entry.get("name") or "")).name
+                        if not raw_name or raw_name in (".", "..") or "/" in raw_name or "\\" in raw_name:
+                            raise ValueError("Unsafe dropped filename")
+                        raw_bytes = base64.b64decode(str(entry.get("content_b64") or ""), validate=True)
+                        if len(raw_bytes) > 20 * 1024 * 1024:
+                            raise ValueError("Dropped file exceeds 20 MB limit")
+                        dest_abs = _unique_dest(inbox / raw_name)
+                        dest_abs.write_bytes(raw_bytes)
+                    self._send_json(200, controller.run_scan(use_vlm=bool(body.get("use_vlm", True))))
+                elif path == "/api/learn":
+                    fid = str(body.get("file_id") or "")
+                    right_label = str(body.get("right_label") or "").strip()
+                    if not fid or not right_label:
+                        raise ValueError("file_id and right_label are required")
+                    cur_files = controller.get_state().get("files") or []
+                    item = next((f for f in cur_files if f.get("id") == fid), {"id": fid, "path": fid, "tags": []})
+                    wrong_label = str(body.get("wrong_label") or item.get("topic") or "")
+                    record_correction(
+                        controller.aifm_dir,
+                        item,
+                        wrong_label=wrong_label,
+                        right_label=right_label,
+                        correction_type=str(body.get("correction_type") or "topic"),
+                        note=str(body.get("note") or ""),
+                    )
+                    self._send_json(200, controller.run_scan(use_vlm=False))
                 elif path == "/api/apply":
                     apply_plan(
                         controller.root,

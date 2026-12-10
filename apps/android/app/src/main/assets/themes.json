@@ -1,0 +1,13 @@
+{
+  "default_theme": "scifi",
+  "themes": {
+    "scifi":      {"bg": "#070B14", "card": "#131D33", "accent": "#00E5FF", "text": "#E2F1FF"},
+    "robotic":    {"bg": "#121316", "card": "#24272E", "accent": "#F59E0B", "text": "#ECEFF4"},
+    "natural":    {"bg": "#111913", "card": "#213025", "accent": "#68D391", "text": "#EAF4EC"},
+    "oceanic":    {"bg": "#071521", "card": "#112D42", "accent": "#2DD4BF", "text": "#E3F5FF"},
+    "beachy":     {"bg": "#FDF8EF", "card": "#FFFFFF", "accent": "#0891B2", "text": "#2C251D"},
+    "meditative": {"bg": "#15141F", "card": "#272538", "accent": "#C084FC", "text": "#EEECFB"},
+    "creative":   {"bg": "#190E1F", "card": "#331D40", "accent": "#F472B6", "text": "#FDF2FF"},
+    "river":      {"bg": "#0D181A", "card": "#192F33", "accent": "#38BDF8", "text": "#E6F7F8"}
+  }
+}

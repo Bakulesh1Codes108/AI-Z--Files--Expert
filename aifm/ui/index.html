@@ -1,22 +1,49 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="scifi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI-Z Files Expert — Local Workflow Canvas</title>
 <style>
-  :root {
-    --bg: #0e1117;
-    --panel: #161b22;
-    --card: #1f2630;
-    --border: #30363d;
-    --text: #e6edf3;
-    --muted: #8b949e;
-    --accent: #38bdf8;
-    --green: #3fb950;
-    --amber: #d29922;
-    --red: #f85149;
-    --purple: #a371f7;
+  :root, [data-theme="scifi"] {
+    --bg: #070b14; --panel: #0d1424; --card: #131d33; --border: #1e3a5f;
+    --text: #e2f1ff; --muted: #7aa2c4; --accent: #00e5ff; --green: #22e58b;
+    --amber: #ffb020; --red: #ff5c7a; --grid: #152542; --glow: rgba(0, 229, 255, 0.25);
+  }
+  [data-theme="robotic"] {
+    --bg: #121316; --panel: #1b1d22; --card: #24272e; --border: #3e434d;
+    --text: #eceff4; --muted: #9aa2ad; --accent: #f59e0b; --green: #4ade80;
+    --amber: #fbbf24; --red: #ef4444; --grid: #2a2d34; --glow: rgba(245, 158, 11, 0.25);
+  }
+  [data-theme="natural"] {
+    --bg: #111913; --panel: #18231b; --card: #213025; --border: #354f3c;
+    --text: #eaf4ec; --muted: #98b49e; --accent: #68d391; --green: #48bb78;
+    --amber: #ecc94b; --red: #fc8181; --grid: #243528; --glow: rgba(104, 211, 145, 0.25);
+  }
+  [data-theme="oceanic"] {
+    --bg: #071521; --panel: #0b2030; --card: #112d42; --border: #1d4e70;
+    --text: #e3f5ff; --muted: #82b5d6; --accent: #2dd4bf; --green: #34d399;
+    --amber: #fbbf24; --red: #fb7185; --grid: #133148; --glow: rgba(45, 212, 191, 0.25);
+  }
+  [data-theme="beachy"] {
+    --bg: #fdf8ef; --panel: #f5ecd9; --card: #ffffff; --border: #dec9a4;
+    --text: #2c251d; --muted: #766754; --accent: #0891b2; --green: #0d9488;
+    --amber: #d97706; --red: #dc2626; --grid: #e8dcc4; --glow: rgba(8, 145, 178, 0.2);
+  }
+  [data-theme="meditative"] {
+    --bg: #15141f; --panel: #1d1c2b; --card: #272538; --border: #3f3c5c;
+    --text: #eeecfb; --muted: #a6a2c7; --accent: #c084fc; --green: #6ee7b7;
+    --amber: #fcd34d; --red: #fda4af; --grid: #2b2940; --glow: rgba(192, 132, 252, 0.24);
+  }
+  [data-theme="creative"] {
+    --bg: #190e1f; --panel: #25152e; --card: #331d40; --border: #5a3173;
+    --text: #fdf2ff; --muted: #d2a8e6; --accent: #f472b6; --green: #4ade80;
+    --amber: #facc15; --red: #fb7185; --grid: #3c214d; --glow: rgba(244, 114, 182, 0.28);
+  }
+  [data-theme="river"] {
+    --bg: #0d181a; --panel: #132326; --card: #192f33; --border: #2b4d54;
+    --text: #e6f7f8; --muted: #8ab7bd; --accent: #38bdf8; --green: #2dd4bf;
+    --amber: #f59e0b; --red: #f87171; --grid: #1b363b; --glow: rgba(56, 189, 248, 0.24);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -27,19 +54,20 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    transition: background 0.25s ease, color 0.25s ease;
   }
   header {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 16px;
+    gap: 8px;
+    padding: 9px 14px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
   }
-  .brand { font-weight: 700; font-size: 15px; letter-spacing: 0.2px; margin-right: 8px; }
+  .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.2px; margin-right: 4px; }
   .pill {
-    font-size: 12px;
+    font-size: 11px;
     padding: 3px 9px;
     border-radius: 999px;
     background: var(--card);
@@ -48,24 +76,40 @@
   }
   .pill.lock { border-color: var(--amber); color: var(--amber); }
   .pill.run { border-color: var(--green); color: var(--green); }
-  .controls { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
-  button {
+  .pill.tok { border-color: var(--accent); color: var(--accent); }
+  .controls { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+  button, select.header-select {
     background: var(--card);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 6px 11px;
+    padding: 5px 10px;
     font-size: 12px;
     cursor: pointer;
   }
+  select.header-select { width: auto; min-width: 140px; }
   button:hover { border-color: var(--accent); }
-  button.primary { background: #1f6feb; border-color: #388bfd; }
-  button.danger { border-color: var(--red); color: #ff7b72; }
-  main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #081018; font-weight: 600; }
+  button.danger { border-color: var(--red); color: var(--red); }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 390px; min-height: 0; overflow: hidden; }
+  .canvas-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .drop-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 14px;
+    background: var(--panel);
+    border-bottom: 1px dashed var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .drop-bar.dragover { background: var(--card); border-color: var(--accent); color: var(--text); }
   .canvas-wrap {
     position: relative;
+    flex: 1;
     overflow: auto;
-    background-image: radial-gradient(#252c37 1px, transparent 1px);
+    background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px);
     background-size: 22px 22px;
   }
   svg#wires {
@@ -75,17 +119,17 @@
     height: 520px;
     pointer-events: none;
   }
-  .wire-bg { fill: none; stroke: #30363d; stroke-width: 2.5; }
+  .wire-bg { fill: none; stroke: var(--border); stroke-width: 2.5; }
   .wire-flow {
     fill: none;
     stroke: var(--accent);
     stroke-width: 2.5;
     stroke-dasharray: 8 8;
     animation: flow 1.2s linear infinite;
-    opacity: 0.35;
+    opacity: 0.45;
   }
   .wire-flow.active { opacity: 1; stroke: var(--green); }
-  .wire-flow.locked { stroke: var(--amber); stroke-dasharray: 4 6; opacity: 0.7; }
+  .wire-flow.locked { stroke: var(--amber); stroke-dasharray: 4 6; opacity: 0.75; }
   @keyframes flow { to { stroke-dashoffset: -32; } }
   #nodes-layer { position: relative; width: 1200px; height: 520px; }
   .node {
@@ -97,20 +141,22 @@
     padding: 10px 12px;
     cursor: grab;
     user-select: none;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
   }
-  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--glow); }
   .node.active { border-color: var(--green); }
   .node.vault { border-color: var(--amber); }
   .node-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   .node-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
-  .node-badge { margin-top: 6px; font-size: 11px; color: var(--accent); }
+  .node-badge { margin-top: 6px; font-size: 11px; color: var(--accent); font-weight: 500; }
   aside {
     background: var(--panel);
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     min-height: 0;
+    min-width: 0;
+    overflow: hidden;
   }
   .tabs { display: flex; border-bottom: 1px solid var(--border); }
   .tabs button {
@@ -124,7 +170,7 @@
   .tabs button.active { color: var(--text); border-bottom: 2px solid var(--accent); }
   .pane { flex: 1; overflow-y: auto; padding: 12px; font-size: 12px; }
   label { display: block; color: var(--muted); margin: 10px 0 4px; font-size: 11px; }
-  input[type="text"], textarea, select {
+  .pane input[type="text"], .pane textarea, .pane select {
     width: 100%;
     background: var(--bg);
     color: var(--text);
@@ -134,7 +180,7 @@
     font-size: 12px;
     font-family: inherit;
   }
-  textarea { min-height: 84px; font-family: ui-monospace, monospace; font-size: 11px; }
+  textarea { min-height: 80px; font-family: ui-monospace, monospace; font-size: 11px; }
   .item-card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -152,7 +198,18 @@
   <span class="brand">AI-Z Files Expert</span>
   <span id="state-pill" class="pill">idle</span>
   <span id="vault-pill" class="pill lock">0 vaulted (NSFW locked)</span>
-  <span id="stage-pill" class="pill">stage: intake</span>
+  <span id="token-pill" class="pill tok">AI Context: ready</span>
+  <select id="theme-select" class="header-select" onchange="setTheme(this.value)" title="Switch visual theme">
+    <option value="scifi">Theme: Sci-Fi</option>
+    <option value="robotic">Theme: Robotic</option>
+    <option value="natural">Theme: Natural</option>
+    <option value="oceanic">Theme: Oceanic</option>
+    <option value="beachy">Theme: Beachy</option>
+    <option value="meditative">Theme: Meditative</option>
+    <option value="creative">Theme: Creative</option>
+    <option value="river">Theme: River</option>
+  </select>
+  <button id="theme-cycle" onclick="cycleTheme()" title="Cycle theme">Cycle Theme</button>
   <div class="controls">
     <button class="primary" onclick="apiAction('/api/scan', {use_vlm: true})">Run Scan</button>
     <button onclick="apiAction('/api/step', {})">Step</button>
@@ -163,33 +220,43 @@
   </div>
 </header>
 <main>
-  <section class="canvas-wrap">
-    <svg id="wires">
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"></path>
-        </marker>
-      </defs>
-    </svg>
-    <div id="nodes-layer"></div>
+  <section class="canvas-col">
+    <div id="drop-zone" class="drop-bar">
+      <span><strong>Drop files anywhere here</strong> to intake safely into <code>Inbox_Drop/</code> and auto-scan (offline first).</span>
+      <span>
+        <input id="file-picker" type="file" multiple style="display:none" onchange="handleFiles(this.files)">
+        <button onclick="document.getElementById('file-picker').click()">Pick Files</button>
+      </span>
+    </div>
+    <div class="canvas-wrap">
+      <svg id="wires">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"></path>
+          </marker>
+        </defs>
+      </svg>
+      <div id="nodes-layer"></div>
+    </div>
   </section>
   <aside>
     <div class="tabs">
-      <button id="tab-inspector" class="active" onclick="switchTab('inspector')">Node Config</button>
-      <button id="tab-files" onclick="switchTab('files')">Files &amp; Notes</button>
+      <button id="tab-inspector" class="active" onclick="switchTab('inspector')">Settings &amp; Node</button>
+      <button id="tab-files" onclick="switchTab('files')">Files &amp; Learn</button>
       <button id="tab-plan" onclick="switchTab('plan')">Plan &amp; Goals</button>
     </div>
     <div id="pane-content" class="pane"></div>
   </aside>
 </main>
 <script>
+const THEME_LIST = ['scifi', 'robotic', 'natural', 'oceanic', 'beachy', 'meditative', 'creative', 'river'];
 const NODES_META = [
-  { id: 'intake', title: '1. Dump Intake', desc: 'Messy folder input (read-only)' },
-  { id: 'scan', title: '2. Scan & Meta', desc: 'Magic bytes, video scenes, EXIF, encryption check' },
+  { id: 'intake', title: '1. Dump Intake', desc: 'Messy folder / drag-drop input (read-only)' },
+  { id: 'scan', title: '2. Scan & Meta', desc: 'Magic bytes, video scenes, security & encryption check' },
   { id: 'vault', title: '3a. NSFW Lock', desc: 'Isolated 0700 vault; zero browser/web access', cls: 'vault' },
-  { id: 'local_filter', title: '3b. Layer 1 Local', desc: 'Offline VLM/Vision + user topic rules' },
-  { id: 'ai_guide', title: '4. Layer 2 AI Guide', desc: 'Permission-gated non-NSFW assist' },
-  { id: 'shift', title: '5. Shift & Organize', desc: 'Approved moves + undo history log' }
+  { id: 'local_filter', title: '3b. Layer 1 Local', desc: 'Vision/algo fallback + learned past corrections' },
+  { id: 'ai_guide', title: '4. Layer 2 AI Guide', desc: 'Token-minimal brief + permissioned assist' },
+  { id: 'shift', title: '5. Shift & Organize', desc: 'Approved moves + quarantine + undo log' }
 ];
 const EDGES = [
   ['intake', 'scan'],
@@ -199,9 +266,9 @@ const EDGES = [
   ['ai_guide', 'shift']
 ];
 
-let appState = { policy: {}, files: [], plan: [], lookup_queue: [], vault_locked_count: 0, pipeline_state: 'idle', current_stage: 'intake' };
+let appState = { policy: {}, files: [], plan: [], lookup_queue: [], learned_rules: [], context_stats: {}, vault_locked_count: 0, pipeline_state: 'idle', current_stage: 'intake' };
 let selectedNode = 'local_filter';
-let currentTab = 'inspector';
+let currentTab = (['inspector', 'files', 'plan'].includes(new URLSearchParams(window.location.search).get('tab')) ? new URLSearchParams(window.location.search).get('tab') : 'inspector');
 let selectedPlanIds = new Set();
 
 function qsKey() {
@@ -209,10 +276,33 @@ function qsKey() {
   return p.get('key') ? ('?key=' + encodeURIComponent(p.get('key'))) : '';
 }
 
+function applyThemeAttr(themeName) {
+  const t = THEME_LIST.includes(themeName) ? themeName : 'scifi';
+  document.documentElement.dataset.theme = t;
+  const sel = document.getElementById('theme-select');
+  if (sel) sel.value = t;
+}
+
+async function setTheme(themeName) {
+  applyThemeAttr(themeName);
+  await apiAction('/api/node-config', { ui_theme: themeName });
+}
+
+function cycleTheme() {
+  const cur = document.documentElement.dataset.theme || 'scifi';
+  const nxt = THEME_LIST[(THEME_LIST.indexOf(cur) + 1) % THEME_LIST.length];
+  setTheme(nxt);
+}
+
 async function fetchState() {
   const r = await fetch('/api/state' + qsKey());
   if (!r.ok) return;
   appState = await r.json();
+  const urlTheme = new URLSearchParams(window.location.search).get('theme');
+  applyThemeAttr(urlTheme || (appState.policy && appState.policy.ui_theme) || 'scifi');
+  ['inspector', 'files', 'plan'].forEach(k => {
+    document.getElementById('tab-' + k).classList.toggle('active', k === currentTab);
+  });
   if (selectedPlanIds.size === 0) {
     (appState.plan || []).forEach(a => { if (a.status === 'pending') selectedPlanIds.add(a.id); });
   }
@@ -245,14 +335,16 @@ function renderAll() {
   sp.textContent = appState.pipeline_state || 'idle';
   sp.className = 'pill' + (appState.pipeline_state === 'running' ? ' run' : '');
   document.getElementById('vault-pill').textContent = (appState.vault_locked_count || 0) + ' vaulted (NSFW locked)';
-  document.getElementById('stage-pill').textContent = 'stage: ' + (appState.current_stage || 'intake');
+  const cs = appState.context_stats || {};
+  document.getElementById('token-pill').textContent = cs.compact_tokens
+    ? ('AI Context: ' + cs.compact_tokens + ' tok (' + cs.savings_pct + '% saved)')
+    : 'AI Context: ready';
   renderCanvas();
   renderPane();
 }
 
 function getPos(id) {
-  const pos = (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || { x: 40, y: 80 };
-  return pos;
+  return (appState.policy && appState.policy.node_positions && appState.policy.node_positions[id]) || { x: 40, y: 80 };
 }
 
 function renderCanvas() {
@@ -267,6 +359,7 @@ function renderCanvas() {
     let badge = '';
     if (n.id === 'scan') badge = (appState.files || []).length + ' public files';
     if (n.id === 'vault') badge = (appState.vault_locked_count || 0) + ' locked (hidden)';
+    if (n.id === 'local_filter') badge = (appState.learned_rules || []).length + ' learned rules';
     if (n.id === 'ai_guide') badge = (appState.lookup_queue || []).length + ' queued (non-NSFW)';
     if (n.id === 'shift') badge = (appState.plan || []).filter(a => a.status === 'pending').length + ' pending moves';
     el.innerHTML = '<div class="node-head"><span>' + n.title + '</span></div>' +
@@ -314,9 +407,7 @@ function startDrag(ev, id, el) {
   function onUp() {
     window.removeEventListener('mousemove', onMove);
     window.removeEventListener('mouseup', onUp);
-    if (moved) {
-      apiAction('/api/node-config', { node_positions: appState.policy.node_positions });
-    }
+    if (moved) apiAction('/api/node-config', { node_positions: appState.policy.node_positions });
   }
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
@@ -327,10 +418,14 @@ function renderPane() {
   if (currentTab === 'inspector') {
     const p = appState.policy || {};
     const aiCmdStr = Array.isArray(p.ai_cli_cmd) ? p.ai_cli_cmd.join(' ') : (p.ai_cli_cmd || '');
+    const curTheme = document.documentElement.dataset.theme || p.ui_theme || 'scifi';
+    const themeOpts = THEME_LIST.map(t => '<option value="' + t + '" ' + (t === curTheme ? 'selected' : '') + '>' + t + '</option>').join('');
     pane.innerHTML =
       '<div class="item-card"><div class="item-title">Selected Node: ' + selectedNode + '</div>' +
-      '<div class="item-meta">User rules always override AI suggestions.</div></div>' +
-      '<label><input type="checkbox" id="cfg-vlm" ' + (p.vlm_enabled !== false ? 'checked' : '') + '> Enable local Vision/VLM (Apple Vision / loopback Ollama)</label>' +
+      '<div class="item-meta">User rules &amp; learned corrections always override AI.</div></div>' +
+      '<label>Visual Theme (Settings)</label>' +
+      '<select id="cfg-theme" onchange="setTheme(this.value)">' + themeOpts + '</select>' +
+      '<label><input type="checkbox" id="cfg-vlm" ' + (p.vlm_enabled !== false ? 'checked' : '') + '> Enable local Vision/VLM + algorithmic fallback</label>' +
       '<label><input type="checkbox" id="cfg-skip4" ' + (p.skip_stage4 ? 'checked' : '') + '> Skip Stage 4 (AI Guide)</label>' +
       '<label>Stage 4 Local AI CLI Command (optional, cancellable via Stop)</label>' +
       '<input type="text" id="cfg-aicli" value="' + esc(aiCmdStr) + '">' +
@@ -345,16 +440,17 @@ function renderPane() {
       '<button onclick="apiAction(\'/api/run-ai\', {})">Run Stage 4 AI</button>' +
       '</div>';
   } else if (currentTab === 'files') {
-    let html = '<div class="item-meta">NSFW items are hidden at the API boundary. No raw photo pixels are served.</div>';
+    let html = '<div class="item-meta">NSFW items stripped at API boundary. Learned rules: ' + (appState.learned_rules || []).length + '</div>';
     (appState.files || []).forEach(f => {
       const threatBadge = (f.threat_level && f.threat_level !== 'none')
-        ? (' • <span style="color:#ff7b72;font-weight:700">' + esc(f.threat_level.toUpperCase()) + ' RISK</span>')
+        ? (' • <span style="color:var(--red);font-weight:700">' + esc(f.threat_level.toUpperCase()) + ' RISK</span>')
         : '';
       html += '<div class="item-card">' +
         '<div class="item-title">' + esc(f.path) + '</div>' +
         '<div class="item-meta">' + esc(f.category) + ' • ' + esc(f.topic) + (f.encrypted ? ' • LOCKED' : '') + threatBadge + ' • src=' + esc(f.source) + '</div>' +
         '<div>' + esc(f.description || '') + '</div>' +
         '<div class="row-actions">' +
+        '<button onclick="teachTopic(\'' + esc(f.id) + '\', \'' + esc(f.topic) + '\')">Teach Topic</button>' +
         '<button onclick="promptNote(\'' + esc(f.id) + '\', \'' + esc(f.source) + '\')">Add / Edit Note</button>' +
         (f.source === 'user' ? '<button class="danger" onclick="deleteNote(\'' + esc(f.id) + '\')">Delete Note</button>' : '') +
         '</div></div>';
@@ -390,6 +486,27 @@ function renderPane() {
   }
 }
 
+async function handleFiles(fileList) {
+  const payload = [];
+  for (const file of fileList) {
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    payload.push({ name: file.name, content_b64: btoa(bin) });
+  }
+  if (payload.length) await apiAction('/api/drop', { files: payload });
+}
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dz.classList.remove('dragover');
+  if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+});
+
 function togglePlan(id, checked) {
   if (checked) selectedPlanIds.add(id);
   else selectedPlanIds.delete(id);
@@ -408,7 +525,10 @@ async function saveNodeConfig() {
   const splitCsv = (v) => v.split(',').map(s => s.trim()).filter(Boolean);
   const aiRaw = (document.getElementById('cfg-aicli').value || '').trim();
   const aiCmd = aiRaw ? aiRaw.split(/\s+/) : [];
+  const chosenTheme = document.getElementById('cfg-theme').value;
+  applyThemeAttr(chosenTheme);
   await apiAction('/api/node-config', {
+    ui_theme: chosenTheme,
     vlm_enabled: document.getElementById('cfg-vlm').checked,
     skip_stage4: document.getElementById('cfg-skip4').checked,
     ai_cli_cmd: aiCmd,
@@ -416,6 +536,12 @@ async function saveNodeConfig() {
     always_vault_globs: splitCsv(document.getElementById('cfg-vault').value),
     topic_rules: topics
   });
+}
+
+async function teachTopic(fileId, wrongTopic) {
+  const right = prompt('What is the RIGHT topic for files like this? (e.g. Aquarium-Shrimp, Family)');
+  if (!right) return;
+  await apiAction('/api/learn', { file_id: fileId, wrong_label: wrongTopic, right_label: right.trim() });
 }
 
 async function recordLookup(fileId) {

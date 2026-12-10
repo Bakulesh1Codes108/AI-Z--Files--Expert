@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional
 from aifm import SCHEMA_VERSION, __version__
 from aifm.algo_classifier import ALGO_CLASSIFIER_VERSION
 from aifm.blueprint import generate_blueprint
+from aifm.context_pack import build_context_pack
+from aifm.feedback import load_learned_rules, record_correction
 from aifm.graph import build_graph, write_graph_and_memory
 from aifm.metadata import enrich_files
 from aifm.nsfw_guard import apply_nsfw_guard
@@ -41,18 +43,21 @@ def _run_full_scan(target: Path, use_vlm: bool = True, dedupe: bool = False) -> 
     root = target.resolve()
     aifm_dir = root / ".aifm"
     policy = load_policy(aifm_dir)
+    learned = load_learned_rules(aifm_dir)
     scan = scan_directory(root)
     enriched = enrich_files(
         scan["files"],
         root,
         policy=policy,
         user_notes=_load_notes(aifm_dir),
+        learned_rules=learned,
         use_vlm=bool(use_vlm and policy.get("vlm_enabled", True)),
     )
     public, vaulted = apply_nsfw_guard(enriched, aifm_dir, policy=policy, root=root)
     graph = build_graph(public, scan.get("duplicates") or [], scan.get("hard_links") or [], root)
     write_graph_and_memory(scan, public, len(vaulted), root)
     plan = build_plan(public, vaulted, scan.get("duplicates") or [], policy, aifm_dir, dedupe=dedupe)
+    ctx_stats = build_context_pack(public, graph, learned, len(vaulted), aifm_dir)
     (aifm_dir / "public_inventory.json").write_text(
         json.dumps({"files": public}, indent=2) + "\n",
         encoding="utf-8",
@@ -63,6 +68,7 @@ def _run_full_scan(target: Path, use_vlm: bool = True, dedupe: bool = False) -> 
         "vaulted_count": len(vaulted),
         "graph": graph,
         "plan": plan,
+        "context": ctx_stats,
     }
 
 
@@ -70,8 +76,16 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     res = _run_full_scan(Path(args.target), use_vlm=not args.no_vlm, dedupe=args.dedupe)
     sec_warn = sum(1 for f in res["public"] if f.get("threat_level") in ("medium", "high"))
     print(
-        "Scan complete (aifm %s) — Public files: %d | Vaulted (locked): %d | Security warnings: %d | Pending actions: %d"
-        % (__version__, len(res["public"]), res["vaulted_count"], sec_warn, len(res["plan"]["actions"]))
+        "Scan complete (aifm %s) — Public files: %d | Vaulted (locked): %d | Security warnings: %d | Pending actions: %d | AI Context: %d tok (%.1f%% saved)"
+        % (
+            __version__,
+            len(res["public"]),
+            res["vaulted_count"],
+            sec_warn,
+            len(res["plan"]["actions"]),
+            res["context"]["compact_tokens"],
+            res["context"]["savings_pct"],
+        )
     )
     return 0
 
@@ -191,6 +205,52 @@ def _cmd_goal(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_context(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    pub_file = aifm_dir / "public_inventory.json"
+    graph_file = aifm_dir / "graph.json"
+    if not pub_file.is_file():
+        res = _run_full_scan(root, use_vlm=False)
+        public, graph, vault_cnt = res["public"], res["graph"], res["vaulted_count"]
+    else:
+        public = json.loads(pub_file.read_text(encoding="utf-8")).get("files", [])
+        graph = json.loads(graph_file.read_text(encoding="utf-8")) if graph_file.is_file() else {}
+        vf = aifm_dir / "vault-nsfw" / "vault.json"
+        vault_cnt = len(json.loads(vf.read_text(encoding="utf-8")).get("items", [])) if vf.is_file() else 0
+    ctx = build_context_pack(
+        public,
+        graph,
+        load_learned_rules(aifm_dir),
+        vault_cnt,
+        aifm_dir,
+        token_budget=args.budget,
+        query=args.query or "",
+    )
+    print(ctx["markdown"])
+    print("--- Token savings: %d -> %d tokens (%.1f%% saved) ---" % (ctx["raw_tokens"], ctx["compact_tokens"], ctx["savings_pct"]))
+    return 0
+
+
+def _cmd_learn(args: argparse.Namespace) -> int:
+    root = Path(args.target).resolve()
+    aifm_dir = root / ".aifm"
+    if args.learn_action == "list":
+        for r in load_learned_rules(aifm_dir):
+            print("%s\t[%s x%d]\t%s -> %s (%s)" % (r["id"], r["correction_type"], r.get("hits", 1), r.get("wrong_label"), r.get("right_label"), ",".join(r.get("tokens") or [])))
+        return 0
+    if args.learn_action == "correct":
+        if not args.file_id or not args.topic:
+            raise ValueError("file_id and --topic required for learn correct")
+        pub_file = aifm_dir / "public_inventory.json"
+        pub = json.loads(pub_file.read_text(encoding="utf-8")).get("files", []) if pub_file.is_file() else []
+        item = next((f for f in pub if f.get("id") == args.file_id), {"id": args.file_id, "path": args.file_id, "tags": []})
+        rule = record_correction(aifm_dir, item, args.wrong or item.get("topic", ""), args.topic, "topic", note=args.note or "")
+        print("Learned correction %s: %s -> %s" % (rule["id"], rule["wrong_label"], rule["right_label"]))
+        return 0
+    return 2
+
+
 def _cmd_ui(args: argparse.Namespace) -> int:
     root = Path(args.target).resolve()
     server, token = create_ui_server(root, port=args.port)
@@ -271,6 +331,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_goal.add_argument("target", nargs="?", default=".")
     p_goal.add_argument("goal_name", nargs="?", default="documentary")
     p_goal.set_defaults(func=_cmd_goal)
+
+    p_ctx = sub.add_parser("context", help="Generate token-minimized full-info AI context pack")
+    p_ctx.add_argument("target", nargs="?", default=".")
+    p_ctx.add_argument("--budget", type=int, default=1200)
+    p_ctx.add_argument("--query", default="")
+    p_ctx.set_defaults(func=_cmd_context)
+
+    p_learn = sub.add_parser("learn", help="View or teach self-improving correction rules")
+    p_learn.add_argument("target", nargs="?", default=".")
+    p_learn.add_argument("learn_action", choices=["list", "correct"])
+    p_learn.add_argument("file_id", nargs="?")
+    p_learn.add_argument("--topic", default=None)
+    p_learn.add_argument("--wrong", default=None)
+    p_learn.add_argument("--note", default="")
+    p_learn.set_defaults(func=_cmd_learn)
 
     p_ui = sub.add_parser("ui", help="Launch local 127.0.0.1 editable node-flow canvas UI")
     p_ui.add_argument("target", nargs="?", default=".")

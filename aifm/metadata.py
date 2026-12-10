@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from aifm import SCHEMA_VERSION, __version__
 from aifm.algo_classifier import algo_classify_bytes
+from aifm.feedback import predict_from_learned
 from aifm.scanner import sha256_file
 from aifm.security import scan_file_security
 from aifm.video import analyze_video
@@ -269,11 +270,13 @@ def enrich_files(
     root: Path,
     policy: Optional[Dict[str, Any]] = None,
     user_notes: Optional[Dict[str, Any]] = None,
+    learned_rules: Optional[List[Dict[str, Any]]] = None,
     use_vlm: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Enrich scanned file entries with offline metadata, encryption notices, and user notes."""
+    """Enrich scanned file entries with offline metadata, encryption notices, learned rules, and user notes."""
     cfg = policy or {}
     notes = user_notes or {}
+    learned = learned_rules or []
     resolved_root = Path(root).resolve()
     cache_dir = resolved_root / ".aifm"
     enriched: List[Dict[str, Any]] = []
@@ -384,6 +387,15 @@ def enrich_files(
 
         tags = sorted(set(t.lower() for t in tags if t))
         topic = _assign_topic(rel, tags, cat, cfg)
+        source_label = "local"
+
+        # Apply self-improving user corrections when available.
+        item["tags"] = tags
+        learned_hit = predict_from_learned(item, learned, correction_type="topic")
+        if learned_hit and not item.get("threat_level") == "high":
+            topic = str(learned_hit["right_label"])
+            item["learned_rule_id"] = learned_hit["id"]
+            source_label = "learned"
 
         item["description"] = desc
         item["tags"] = tags
@@ -392,7 +404,7 @@ def enrich_files(
         item["needs_ai_review"] = needs_ai_review
         item["needs_lookup"] = needs_lookup
         item["vlm_nsfw_risk"] = vlm_nsfw_risk
-        item["source"] = "local"
+        item["source"] = source_label
 
         # User-supplied notes/overrides always take precedence over automated guesses.
         note = notes.get(item["id"])

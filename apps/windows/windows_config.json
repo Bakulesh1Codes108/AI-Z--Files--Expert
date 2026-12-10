@@ -1,0 +1,7 @@
+{
+  "platform": "windows",
+  "ui_theme": "robotic",
+  "vlm_enabled": true,
+  "vlm_model": "moondream",
+  "trash_mode": "recycle_bin"
+}

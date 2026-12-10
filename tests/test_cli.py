@@ -69,6 +69,48 @@ class TestCliEndToEnd(unittest.TestCase):
             self.assertTrue((root / "shrimp_tank.jpg").is_file())
             self.assertTrue((root / "nsfw_secret.txt").is_file())
 
+    def test_context_learn_and_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "coral_shot_01.jpg").write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF")
+            (root / "nsfw_secret.txt").write_text("private", encoding="utf-8")
+
+            code, out = _run_cli("scan", str(root), "--no-vlm")
+            self.assertEqual(code, 0)
+            self.assertIn("AI Context:", out)
+
+            code, ctx_out = _run_cli("context", str(root), "--budget", "900", "--query", "coral")
+            self.assertEqual(code, 0)
+            self.assertIn("Token savings:", ctx_out)
+            self.assertNotIn("nsfw_secret.txt", ctx_out)
+            self.assertTrue((root / ".aifm" / "AI_CONTEXT.md").is_file())
+
+            inv = json.loads((root / ".aifm" / "public_inventory.json").read_text(encoding="utf-8"))
+            fid = inv["files"][0]["id"]
+            code, learn_out = _run_cli("learn", str(root), "correct", fid, "--topic", "Marine-Reef", "--note", "Always classify coral shots as Marine-Reef")
+            self.assertEqual(code, 0)
+            self.assertIn("Marine-Reef", learn_out)
+
+            code, list_out = _run_cli("learn", str(root), "list")
+            self.assertEqual(code, 0)
+            self.assertIn("Marine-Reef", list_out)
+
+            # New matching file automatically uses learned rule on next scan
+            (root / "coral_shot_02.jpg").write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF")
+            code, _ = _run_cli("scan", str(root), "--no-vlm")
+            self.assertEqual(code, 0)
+            inv2 = json.loads((root / ".aifm" / "public_inventory.json").read_text(encoding="utf-8"))
+            shot2 = next(f for f in inv2["files"] if f["path"] == "coral_shot_02.jpg")
+            self.assertEqual(shot2["topic"], "Marine-Reef")
+
+        # --version exits cleanly with SystemExit(0) printing version string
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            with self.assertRaises(SystemExit) as cm:
+                main(["--version"])
+        self.assertEqual(cm.exception.code, 0)
+        self.assertIn("aifm ", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

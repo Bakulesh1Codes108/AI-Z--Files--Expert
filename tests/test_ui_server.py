@@ -164,6 +164,51 @@ class TestUiServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_themes_dropzone_and_self_learning_endpoints(self):
+        import base64
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            server, token = create_ui_server(root, port=0)
+            host, port = server.server_address
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                base = "http://%s:%d" % (host, port)
+                with _req(base + "/?key=" + token) as resp:
+                    html = resp.read().decode("utf-8")
+                for theme in ("scifi", "robotic", "natural", "oceanic", "beachy", "meditative", "creative", "river"):
+                    self.assertIn(theme, html)
+
+                # Switch theme via API
+                with _req(base + "/api/node-config?key=" + token, method="POST", body={"ui_theme": "oceanic"}) as resp:
+                    st = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(st["policy"]["ui_theme"], "oceanic")
+
+                # Drop a file into Inbox_Drop via /api/drop
+                b64 = base64.b64encode(b"# Shrimp Notes\nCherry shrimp care\n").decode("ascii")
+                with _req(
+                    base + "/api/drop?key=" + token,
+                    method="POST",
+                    body={"files": [{"name": "dropped_shrimp.md", "content_b64": b64}]},
+                ) as resp:
+                    st_drop = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue((root / "Inbox_Drop" / "dropped_shrimp.md").is_file())
+                self.assertEqual(len(st_drop["files"]), 1)
+                fid = st_drop["files"][0]["id"]
+
+                # Teach correction via /api/learn
+                with _req(
+                    base + "/api/learn?key=" + token,
+                    method="POST",
+                    body={"file_id": fid, "wrong_label": "Documents", "right_label": "Aquarium-Shrimp"},
+                ) as resp:
+                    st_learn = json.loads(resp.read().decode("utf-8"))
+                self.assertGreaterEqual(len(st_learn["learned_rules"]), 1)
+                self.assertTrue((root / ".aifm" / "AI_CONTEXT.md").is_file())
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

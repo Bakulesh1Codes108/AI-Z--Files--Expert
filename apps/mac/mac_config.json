@@ -1,0 +1,9 @@
+{
+  "platform": "macos",
+  "ui_theme": "scifi",
+  "vlm_enabled": true,
+  "vlm_model": "moondream",
+  "use_apple_vision": true,
+  "use_spotlight_mdls": true,
+  "trash_mode": "macos_trash"
+}

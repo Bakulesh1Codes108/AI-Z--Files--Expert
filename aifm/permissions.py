@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from aifm.feedback import record_correction
 from aifm.metadata import DEFAULT_TOPIC_RULES
 from aifm.nsfw_guard import assert_non_nsfw
 from aifm.scanner import sha256_file
@@ -20,6 +21,7 @@ def default_policy() -> Dict[str, Any]:
     return {
         "offline_only": True,
         "user_rules_override_ai": True,
+        "ui_theme": "scifi",
         "vlm_enabled": True,
         "vlm_model": "moondream",
         "use_apple_vision": True,
@@ -282,7 +284,14 @@ def apply_plan(
             continue
 
         if act["action"] == "trash":
-            base_trash = Path(trash_dir) if trash_dir else (Path.home() / ".Trash")
+            if trash_dir:
+                base_trash = Path(trash_dir)
+            elif os.name == "nt":
+                base_trash = Path(aifm_dir) / "trash"
+            elif os.uname().sysname.lower() == "darwin":
+                base_trash = Path.home() / ".Trash"
+            else:
+                base_trash = Path.home() / ".local" / "share" / "Trash" / "files"
             base_trash.mkdir(parents=True, exist_ok=True)
             dest_abs = _unique_dest(base_trash / src_abs.name)
             dest_rel = str(dest_abs)
@@ -457,6 +466,14 @@ def vault_restore(root: Path, aifm_dir: Path, file_id: str) -> str:
         allow.add(file_sha)
     policy["allow_non_nsfw"] = sorted(allow)
     save_policy(aifm_dir, policy)
+    record_correction(
+        aifm_dir,
+        {"id": file_id, "path": dest_rel, "ext": Path(dest_rel).suffix, "tags": []},
+        wrong_label="nsfw",
+        right_label="safe",
+        correction_type="nsfw_false_positive",
+        note="Restored from vault via vault_restore",
+    )
     return dest_rel
 
 
